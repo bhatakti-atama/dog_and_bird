@@ -25,7 +25,7 @@ The robot's limits live in one YAML file at the repo root (`config/robots/go2_ed
 | 4. Real decisions | 6. Survey, planner, and mission |
 | 5. Proof | 7. Evaluation and video |
 
-**Demo at the end of this plan:** the Go2 training on our own gap terrain in mjlab's viewer, with the real joint limits enforced. Plan 2 then turns this into real standing jumps.
+**Demo at the end of this plan:** the Go2 training on our own gap terrain in mjlab's viewer, with the real joint limits enforced, plus a measured baseline of what a released Go2 parkour policy (PIE) clears on our gaps. Plan 2 then turns this into real standing jumps.
 
 ## Global Constraints
 
@@ -35,6 +35,7 @@ The robot's limits live in one YAML file at the repo root (`config/robots/go2_ed
 - **Go2 EDU joint ranges:** hip −48° to 48°, thigh −200° to 90°, calf −156° to −48°.
 - **The simulated Go2 must never be stronger than the real one.** Any model whose limits exceed the config fails loudly.
 - **All gap landings are drop-downs** (landing top lower than the take-off top). Step-ups are a stretch goal, not in this plan.
+- **`parkour_mjlab` gets its own environment** (`training/third_party/parkour_mjlab/.venv`, mjlab 1.2.0, MuJoCo 3.5.0). It never shares the main training environment. The two exchange only plain MJCF scene files and CSV results.
 - **Large outputs** (training logs, checkpoints) go under `$DOGBIRD_DATA`, default `~/dogbird_data`, never into git.
 - **Training and the live demo never share the GPU.** Nothing in this plan launches the simulator stack.
 
@@ -491,11 +492,98 @@ Expected: 3 passed. **If a case fails, don't widen the 2 cm tolerance.** Record 
 - [ ] **Step 5: Run the full suite, then commit**
 
 Run: `cd training && uv run pytest -v`
-Expected: all tests pass (20, including the GPU tests: 3 environment + 4 config + 6 terrain + 4 smoke + 3 parity).
+Expected: all tests pass (20 at this point, including the GPU tests: 3 environment + 4 config + 6 terrain + 4 smoke + 3 parity). Task 6 adds 2 more.
 
 ```bash
 git add training/dogbird_training/physics_parity.py training/tests/test_physics_parity.py training/README.md
 git commit -m "test(training): Warp and CPU MuJoCo agree on landing contacts"
+```
+
+---
+
+### Task 6: Off-the-shelf check: the `parkour_mjlab` Go2 PIE policy on our gaps
+
+This is the design's "test existing models first" step for Stage 0 (spec: `14-delivery-stages.md`). It **measures** a released, real-limit Go2 parkour policy on our terrain. It's a baseline, not pass/fail. PIE was trained on steps and climbs, so poor gap performance is expected, and that is itself the evidence that we need to train our own policy.
+
+**Files:**
+- Add submodule: `training/third_party/parkour_mjlab`
+- Create: `training/dogbird_training/scene_export.py`
+- Create: `training/offshelf/pie_gap_sweep.py` (runs in parkour_mjlab's own environment)
+- Test: `training/tests/test_scene_export.py`
+
+**Interfaces:**
+- Consumes: `GapDropTerrainCfg` (Task 3) and `height_at` (the test helper in `tests/test_terrains.py`; move it to `training/tests/helpers.py` so both test files share it).
+- Produces, in `dogbird_training.scene_export`:
+  - `export_gap_scene(gap_width: float, drop: float, roughness: float, seed: int, path: Path) -> Path`. It writes a standalone MJCF of one `GapDropTerrainCfg` patch, with the requested values set by making each range a single value (e.g. `gap_width_range = (w, w)`), and a body named `terrain`. No robot.
+  - `export_sweep(out_dir: Path) -> list[Path]`. It exports the grid: gap widths 0.10–0.80 m in steps of 0.10 m, drops (0.05, 0.15, 0.25, 0.40) m, and roughness 0. That's 32 scenes, named `gap_w{w:.2f}_d{d:.2f}.xml`.
+- This isolates the version mismatch. Our environment (mjlab 1.6.0, MuJoCo 3.11.0) writes plain MJCF. `parkour_mjlab` (mjlab 1.2.0, MuJoCo 3.5.0) only reads it.
+
+- [ ] **Step 1: Write `training/tests/test_scene_export.py`**
+
+```python
+import mujoco, pytest
+from dogbird_training.scene_export import export_gap_scene, export_sweep
+from helpers import height_at
+
+def test_exported_scene_has_gap_where_expected(tmp_path):
+    p = export_gap_scene(0.50, 0.25, 0.0, seed=0, path=tmp_path / "s.xml")
+    m = mujoco.MjModel.from_xml_path(str(p))
+    takeoff = 3.0  # GapDropTerrainCfg default takeoff_length
+    assert height_at(m, takeoff - 0.01, 2.0) == pytest.approx(0.0, abs=1e-6)
+    assert height_at(m, takeoff + 0.25, 2.0) == pytest.approx(-2.0, abs=1e-6)
+    assert height_at(m, takeoff + 0.60, 2.0) == pytest.approx(-0.25, abs=1e-6)
+
+def test_sweep_grid(tmp_path):
+    paths = export_sweep(tmp_path)
+    assert len(paths) == 32
+    assert (tmp_path / "gap_w0.80_d0.40.xml") in paths
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `cd training && uv run pytest tests/test_scene_export.py -v`
+Expected: FAIL with `ModuleNotFoundError: dogbird_training.scene_export`.
+
+- [ ] **Step 3: Implement `export_gap_scene` and `export_sweep`** in `training/dogbird_training/scene_export.py`, using `mujoco.MjSpec` and `spec.to_xml()`. Then move `height_at` into `training/tests/helpers.py` and import it in `test_terrains.py` as well.
+
+- [ ] **Step 4: Run the tests to verify they pass**
+
+Run: `cd training && uv run pytest tests/test_scene_export.py tests/test_terrains.py -v`
+Expected: 8 passed.
+
+- [ ] **Step 5: Give parkour_mjlab its own environment, and run its own demo first as a sanity check**
+
+```bash
+git submodule add https://github.com/yhx1203/parkour_mjlab.git training/third_party/parkour_mjlab
+cd training/third_party/parkour_mjlab && uv venv --python 3.11 .venv && uv pip install --python .venv -e .
+.venv/bin/python deploy/pie/sim2sim/go2_pie_sim2sim.py --checkpoint-file logs/rsl_rl/go2_pie/policy.onnx
+```
+
+Expected: the Go2 walks and climbs the stairs scene in the viewer. Record the submodule commit in `training/README.md`. If the released checkpoint fails on its own scene, record that and **stop this task there**: the baseline is "not usable", which is a valid outcome.
+
+- [ ] **Step 6: Write `training/offshelf/pie_gap_sweep.py`**
+
+Adapt the scene setup and policy loop from `deploy/pie/sim2sim/go2_pie_sim2sim.py`. Load each exported scene, attach parkour_mjlab's Go2 (its `src/assets/robots/unitree_go2/xmls/go2.xml`) 1.0 m before the take-off edge, facing +x, and command a forward velocity of 1.0 m/s. Per scene, run 20 trials, each with the start position offset randomly by ±0.2 m (seeded). Score each trial with the design's jump success criteria:
+- the Dog lands upright on the landing (base z > −drop − 0.5);
+- no trunk or knee contact with the edges;
+- it stays stable for 2 s.
+
+The "within 15 cm of the landing target" criterion doesn't apply, because PIE takes no target. Write `$DOGBIRD_DATA/offshelf/pie_gap_sweep.csv` with columns `gap_width, drop, trials, successes, success_rate`.
+
+- [ ] **Step 7: Run the sweep**
+
+```bash
+cd training && uv run python -c "from dogbird_training.scene_export import export_sweep; from pathlib import Path; import os; export_sweep(Path(os.environ.get('DOGBIRD_DATA', os.path.expanduser('~/dogbird_data'))) / 'offshelf/scenes')"
+third_party/parkour_mjlab/.venv/bin/python offshelf/pie_gap_sweep.py --scenes "$DOGBIRD_DATA/offshelf/scenes"
+```
+
+Expected: a CSV with 32 rows. Record in `training/README.md` the largest gap and drop with `success_rate >= 0.9`, or "none". Note that PIE jumps **with a run-up**, while our target is a standing jump, so this is an upper reference.
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add .gitmodules training/third_party/parkour_mjlab training/dogbird_training/scene_export.py training/offshelf training/tests/test_scene_export.py training/tests/helpers.py training/tests/test_terrains.py training/README.md
+git commit -m "test(training): measure off-the-shelf Go2 PIE policy on our gap terrain"
 ```
 
 ---

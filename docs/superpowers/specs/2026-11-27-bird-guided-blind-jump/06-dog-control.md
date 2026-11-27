@@ -28,6 +28,8 @@ Part of the [Bird-Guided Blind Jump design](README.md).
 | [`go2_jump`](https://github.com/qiwanggoing/go2_jump) | A Go2 jumping policy in Isaac Gym, tested in MuJoCo | none stated | Reference only: no license means no reuse |
 | SF-TIM, MARG (papers) | Height-map-based jumping and gap crossing (MARG on Go1/Go2) | no code found | Reward and observation ideas |
 
+**Test first, then train.** Each candidate above is tested at its stage before we train our own. See the test table in [Delivery stages](14-delivery-stages.md).
+
 **Other models in the system need no training:**
 - AprilTag detection, depth-to-points, and `elevation_mapping_cupy` are classical, not learned.
 - The Bird's flight is a cascaded PID controller.

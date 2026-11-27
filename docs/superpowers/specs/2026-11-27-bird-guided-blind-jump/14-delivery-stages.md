@@ -34,6 +34,22 @@ The Bird's own pose isn't an oracle. It's always ground truth plus drift noise, 
 
 Plan 2 replaces the "quick jump experiment" idea. It's a deliberately small task: standing jumps onto flat drop-down platforms, real limits, a perfect height map, and no fusion noise. It reuses Plan 1's terrain with `roughness_range = (0, 0)`. Its measured envelope sets the scene sizes for every later stage. Use [`parkour_mjlab`](https://github.com/yhx1203/parkour_mjlab) (Apache-2.0, mjlab-based, with a released Go2 checkpoint) as the structural reference for this task (see [Dog control](06-dog-control.md)).
 
+## Test existing models first, then train our own
+
+At each stage, **first test whatever already exists, against written pass criteria, and only train or build our own if it falls short.** A test that fails still pays off: it gives a measured baseline and evidence for why our own model is needed. Each test is the first task of its plan.
+
+| Stage / plan | Existing candidate | Test | Pass means | If it fails |
+| --- | --- | --- | --- | --- |
+| 0 / Plan 1 (Task 6) | `parkour_mjlab` Go2 PIE policy (released ONNX; Apache-2.0; same Go2 limits) | Run it in MuJoCo on our gap-and-drop scenes, sweeping gap width and drop | Not pass/fail. **Measures** the largest gap and drop a real-limit Go2 policy clears at ≥90% success, the first evidence of what the Go2 can do | Expected, since it was trained on steps and climbs, not gaps. Its numbers become the baseline Plan 2 must beat |
+| 0 / Plan 2 (first task) | Our Plan 1 smoke-trained Go2, and the PIE policy, as warm starts | Fine-tune each briefly on flat drop-down gaps and compare learning curves with training from scratch | Warm start reaches the scratch run's success in noticeably fewer iterations | Train from scratch |
+| 0 / Plan 2 (optional) | `Isaaclab_Parkour` Go2 teacher (GPL-3.0; Isaac Lab physics) | Only if cheap: a sim-to-sim run in MuJoCo on our gaps | An upper reference for what a gap-trained Go2 policy reaches | Skip. Use only its terrain and reward ideas, never its code |
+| 1 / Plan 3 (first task) | `parkour_mjlab` PIE as the **walking** policy | In MuJoCo: does it walk to a commanded take-off pose within 10 cm and stand stably on our terrain? And can the simulator node feed its depth input at its control rate without breaking the physics timing? | Both hold, **and** integrating it is cheaper than training our own walker, which takes hours on the 3080 from `unitree_rl_mjlab`'s Go2 task | Train our own walking policy from `unitree_rl_mjlab` |
+| 2 / Plan 4 (first task) | `elevation_mapping_cupy` | Multi-input variance fusion, a fixed gap-anchored map, and running alongside MuJoCo rendering on the 3080 | All three work | Custom `grid_map` fusion node |
+| 3 / Plan 5 (first task) | Plan 2's jump policy and PIE, on uneven landings with the real fused map | Measure each one's envelope on rough landings | Plan 2's policy already meets the rough-landing target, so only real-map fine-tuning is needed | Train the full rough-landing policy, warm-started from Plan 2's |
+| 5 / Plan 7 | PIE, as a comparison baseline | Run it through the same evaluation | — | — |
+
+No ready-made Go2 walking or jumping weights exist for MuJoCo apart from PIE. `unitree_rl_mjlab` ships training code only, and Unitree's `unitree_rl_gym` ships humanoid weights only (checked 2026-11-27). `parkour_mjlab` pins mjlab 1.2.0 and MuJoCo 3.5.0, so it runs in **its own environment**, separate from our 1.6.0 / 3.11.0 training environment.
+
 ## Risk reduction, in the order the risks hit
 
 1. **Find out the jump distance first** (Stage 0). If the Go2's measured standing envelope is too small to show well:

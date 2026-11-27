@@ -19,7 +19,7 @@ uv run pytest tests/test_terrains.py::test_same_seed_same_terrain -v   # single 
 
 ## Status and next steps (as of 2026-11-27)
 
-- **Design:** approved and committed on branch `design/bird-guided-blind-jump`. `main` has no commits yet. The original Gazebo-based project plan was replaced by README.md; the design records why it was superseded.
+- **Design:** approved and committed on branch `design/bird-guided-blind-jump`. `main` was created from the design branch's tip, and feature branches merge into `main`. The original Gazebo-based project plan was replaced by README.md; the design records why it was superseded.
 - **The build is split into seven plans across six demoable stages,** riskiest first. See the spec's [14-delivery-stages.md](docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/14-delivery-stages.md):
   - Stage 0, jump first: Plan 1 (training foundations), Plan 2 (jump experiment)
   - Stage 1, both robots wired up in oracle mode: Plan 3 (simulator node, ROS, Bird flight)
@@ -80,3 +80,4 @@ These are anti-goals in the design. Violating them invalidates the results.
 - **Hardware:** Ryzen 5 7600, 30 GB RAM, RTX 3080 (10 GB), Pop!_OS 24.04.
 - **GPU:** never run training and the live demo at the same time; they compete for GPU memory.
 - **Large data** (bags, datasets, checkpoints, videos) goes under one data directory, so it can move to the spare `sda2` partition.
+- **Exception: review media is kept in git** (user decision). Each feature's photos and short videos go in `docs/media/<date>_<feature>_<commit>/`, with a README naming the commit they were rendered from and how to regenerate them. Keep them small; `.gitignore` allows `*.mp4` only under `docs/media/`.

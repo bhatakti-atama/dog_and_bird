@@ -6,11 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 The design is approved, but no code exists yet: there is no workspace, and no build, lint, or test tooling. Once packages exist, add the real build, test, and single-test commands here.
 
-**The design is the source of truth:** [docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/](docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/README.md). It is split into topic files with an index. [dog_and_bird_project_plan.md](dog_and_bird_project_plan.md) is the original plan. The design supersedes its Gazebo stack and its open decisions.
+**The design is the source of truth:** [docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/](docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/README.md). It is split into topic files with an index. [README.md](README.md) holds the project summary and progress table. Update it as plans complete.
 
 ## Status and next steps (as of 2026-11-27)
 
-- **Design:** approved and committed on branch `design/bird-guided-blind-jump`. `main` has no commits yet. The original `dog_and_bird_project_plan.md` is untracked.
+- **Design:** approved and committed on branch `design/bird-guided-blind-jump`. `main` has no commits yet. The original Gazebo-based project plan was replaced by README.md; the design records why it was superseded.
 - **The build is split into six plans,** executed in order:
   1. Training foundations
   2. Simulator node and ROS plumbing

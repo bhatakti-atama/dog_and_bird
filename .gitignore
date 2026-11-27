@@ -1,0 +1,63 @@
+# Dog & Bird
+# Large data (logs, checkpoints, bags, datasets, videos) lives under $DOGBIRD_DATA
+# (default ~/dogbird_data), never in git. See CLAUDE.md.
+
+# --- Python / uv ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+**/.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- ROS 2 / colcon workspace ---
+build/
+install/
+log/
+
+# --- C++ / CMake ---
+CMakeCache.txt
+CMakeFiles/
+cmake-build-*/
+compile_commands.json
+*.o
+*.so
+*.a
+
+# --- Training outputs (belong under $DOGBIRD_DATA) ---
+**/logs/
+outputs/
+runs/
+wandb/
+*.pt
+*.pth
+*.ckpt
+# Exported ONNX policies are NOT ignored: the deployed policy is the only link between
+# training and ROS, so it may be committed deliberately once small and final.
+
+# --- Recordings and media (belong under $DOGBIRD_DATA) ---
+*.mp4
+*.avi
+*.mkv
+*.db3
+*.mcap
+*.bag
+rosbag2_*/
+MUJOCO_LOG.TXT
+
+# --- Local settings, secrets, agent scratch ---
+.env
+.env.*
+.claude/settings.local.json
+.superpowers/
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store

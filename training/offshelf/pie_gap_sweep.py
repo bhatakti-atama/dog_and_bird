@@ -13,7 +13,9 @@ the take-off edge is at x = 0 and the terrain is centred on y = 0.
 Per trial the Go2 starts 1.0 m before the edge (random +/-0.2 m offset in x and y, seeded),
 facing +x, commanded 1.0 m/s forward. A trial succeeds when all hold (design criteria;
 "within 15 cm of the landing target" does not apply, PIE takes no target):
-- no trunk, hip, thigh or calf collision geom touches the terrain at any physics step;
+- no trunk or knee geom touches the terrain at any physics step (see is_failure_contact_geom:
+  trunk = base and hip geoms, knee = thigh and upper-calf geoms; the lower shank and feet may
+  touch, as they do when PIE climbs its own stairs);
 - the base reaches the landing (x > gap_width + 0.25 m) within the time limit;
 - for 2 s after that it stays upright (body z-axis . world z > 0.8), over the landing
   (x > gap_width), and above base z > -drop - 0.5.
@@ -45,6 +47,17 @@ STABLE_TIME = 2.0
 UPRIGHT_MIN = 0.8
 TIME_LIMIT = 8.0
 SCENE_RE = re.compile(r"gap_w(?P<w>[0-9.]+)_d(?P<d>[0-9.]+)\.xml$")
+_TRUNK_GEOM = re.compile(r"^(base\d+|[FR][LR]_hip)_collision$")
+_KNEE_GEOM = re.compile(r"^[FR][LR]_(thigh|calf1)_collision$")
+
+
+def is_failure_contact_geom(name: str) -> bool:
+    """Spec jump-failure rule: a trunk or knee geom touching the terrain fails the trial.
+
+    Trunk: base and hip collision geoms. Knee: thigh and upper-calf (calf1) geoms.
+    The lower shank (calf2) and the feet may touch the terrain.
+    """
+    return bool(_TRUNK_GEOM.match(name) or _KNEE_GEOM.match(name))
 
 
 def _import_pie():
@@ -101,7 +114,7 @@ def _run_scene(args: tuple[str, int, int]) -> dict:
     bad_geoms = set()
     for gid in range(model.ngeom):
         name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, gid) or ""
-        if name.endswith("_collision") and not name.endswith("_foot_collision"):
+        if is_failure_contact_geom(name):
             bad_geoms.add(gid)
     watch = _ContactWatch(mujoco, model, terrain_body, bad_geoms)
     g.mujoco = watch

@@ -87,7 +87,10 @@ or tuning Warp's contact buffer sizes.
 Warning seen in the GPU tests (MuJoCo Warp): "MULTICCD is enabled, but the scene contains CCD
 pairs without multicontact support: [('CYLINDER', 'BOX')]. At most 1 contact will be generated
 for these pairs." The cylinders are the Go2's hip, base and calf collision geoms, against our
-terrain boxes. Task 5's Warp/CPU parity check covers landing contacts.
+terrain boxes. Task 5's parity check covers only a vertical, feet-first drop onto the middle of
+a landing, with the rear `calf1` cylinders resting on boxes. It does **not** cover a body or knee
+striking the landing's edge with horizontal velocity, which is the contact that defines jump
+failure. See the open item below.
 
 ## Physics parity: Warp against CPU MuJoCo (Task 5)
 
@@ -132,22 +135,55 @@ joint ranges inside the URDF's (thigh capped at 2.2 rad).
 The terrain heights in PIE's model were checked by ray casting.
 
 **Sweep (2026-11-27):** 20 trials per scene, start 1.0 m before the edge (±0.2 m in x and y),
-commanded 1.0 m/s. Results in `$DOGBIRD_DATA/offshelf/pie_gap_sweep.csv`. Success rate:
+commanded 1.0 m/s. Results in `$DOGBIRD_DATA/offshelf/pie_gap_sweep.csv`.
+
+The failure-contact rule is the spec's ("no trunk or knee contact"). Trunk means the base and
+hip collision geoms; knee means the thigh and upper-calf (`calf1`) geoms. It is coded once, in
+`is_failure_contact_geom` in `offshelf/pie_gap_sweep.py`, and pinned by
+`tests/test_pie_contact_rule.py`. **Plan 2's evaluation must use the same function**, so its
+numbers compare like for like. The lower shank (`calf2`) and the feet may touch the terrain:
+on PIE's own stairs, `calf2` brushes a stair nosing in runs that still complete the course.
+
+Success rate:
 
 | Gap width (m) | drop 0.05 | drop 0.15 | drop 0.25 | drop 0.40 |
 | --- | --- | --- | --- | --- |
-| 0.10 | 0.10 | **1.00** | **1.00** | **1.00** |
+| 0.10 | 0.15 | **1.00** | **1.00** | **1.00** |
 | 0.20 | 0.00 | 0.15 | 0.80 | **1.00** |
-| 0.30 | 0.00 | 0.00 | 0.00 | **0.95** |
+| 0.30 | 0.00 | 0.00 | 0.05 | **0.95** |
 | 0.40–0.80 | 0.00 | 0.00 | 0.00 | 0.00 |
 
+The first sweep used a stricter rule, in which any non-foot geom touching the terrain failed a
+trial. Its results are kept in `$DOGBIRD_DATA/offshelf/pie_gap_sweep_strict_rule.csv`. Only two
+cells differ: 0.10/0.05 was 0.10, and 0.30/0.25 was 0.00. So on these gaps the failures are
+real trunk and knee contacts, not an artefact of the rule.
+
 **Largest gap with success rate ≥ 0.9: 0.30 m, at a 0.40 m drop only.** By drop, the largest
-such gap is: none at 0.05 m, 0.10 m at 0.15 m, 0.10 m at 0.25 m, and 0.30 m at 0.40 m. Every
-failure was a trunk, hip, thigh or calf contact with the terrain. PIE walks into the gap rather
-than jumping. Deeper drops help, because the body falls clear of the landing's near edge.
+such gap is: none at 0.05 m, 0.10 m at 0.15 m, 0.10 m at 0.25 m, and 0.30 m at 0.40 m. Every failure
+was a trunk or knee contact; the time-out and fall checks come after the contact check, so they
+almost never trigger. PIE walks into the gap rather than jumping. In the videos, deeper drops
+help because the body falls clear of the landing's near edge.
 This is an upper reference: PIE has a run-up (walking at 1 m/s), while our target is a
 standing jump. Nothing PIE achieves here covers the design's 0.4–0.8 m gaps, which is the
 evidence that we need to train our own jump policy (Plan 2).
+
+## Open items for later plans
+
+- **Edge-strike parity (before Plan 3 relies on parity):** the final review probed the base
+  starting 0.35 m before the landing edge at 2 m/s. CPU and Warp diverged by 25.4 cm
+  (difficulty 0.5) and 8.9 cm (difficulty 1.0), with hip, thigh and calf contacts on the edge.
+  Both tumble into the pit, so this may be chaotic amplification rather than Warp's
+  single-contact CYLINDER-BOX limit; the review couldn't tell which. Add a controlled
+  single-strike case that compares a short trajectory window, not only the settled endpoint.
+- **Smoke-task terrain layout (Plan 2):** `DogBird-GO2-GapSmoke` has no terrain border, and its
+  6 rows sit end to end along x. Each landing runs into the next row's take-off face, a step up
+  of up to 0.4 m. Set `border_width` and design the layout before training jumps.
+
+- **Intermittent Warp crash:** one full `pytest` run (in 7 so far) died in
+  `test_terrain_scan_sees_gap` with "Warp CUDA error 700: an illegal memory access" (in
+  `release_now`). The test passed when re-run alone (twice) and in the next full suite. The
+  cause is unknown. Watch for it in Plan 2's long training runs, which may need checkpoint and
+  resume.
 
 ## Resolved: Go2 joint ranges (Task 2 stop point, 2026-11-27)
 

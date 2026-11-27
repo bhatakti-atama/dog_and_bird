@@ -4,7 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-The design is approved, but no code exists yet: there is no workspace, and no build, lint, or test tooling. Once packages exist, add the real build, test, and single-test commands here.
+Plan 1 (training foundations) is implemented in `training/`, a uv project in Python 3.11, outside ROS. There is no ROS workspace yet. Setup and measured results are in [training/README.md](training/README.md).
+
+```bash
+cd training && uv sync                     # create or update training/.venv
+uv run pytest -v                           # full suite (25+ tests; the GPU tests need the RTX 3080)
+uv run pytest -v -m "not gpu"              # skip tests that need the GPU
+uv run pytest tests/test_terrains.py::test_same_seed_same_terrain -v   # single test
+```
+
+`parkour_mjlab` (the PIE baseline) has its own environment, `training/third_party/parkour_mjlab/.venv`. Run its scripts with `MUJOCO_GL=egl`.
 
 **The design is the source of truth:** [docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/](docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/README.md). It is split into topic files with an index. [README.md](README.md) holds the project summary and progress table. Update it as plans complete.
 
@@ -20,12 +29,12 @@ The design is approved, but no code exists yet: there is no workspace, and no bu
   - Stage 5, proof: Plan 7 (evaluation and video)
 
   Every stage must end with a working demo before the next one starts.
-- **Only Plan 1 is written:** [docs/superpowers/plans/2026-11-27-plan-1-training-foundations.md](docs/superpowers/plans/2026-11-27-plan-1-training-foundations.md). It has **not been executed**. The user deliberately paused before execution and will say when to start.
-- **Execution mode chosen: native.** One agent implements the plan inline, using the `superpowers:executing-plans` skill, followed by one whole-branch review. Don't start without the user's go-ahead.
-- **Plan 1 needs the user for:**
-  - installing `uv` (not yet installed), and `sudo apt` for the packages its Task 1 lists;
-  - two planned stop points: model joint ranges wider than the official spec, or Warp and CPU MuJoCo disagreeing by more than 2 cm. Never loosen limits or tolerances to get past them.
-- **Plans 2–7** are written one at a time with the `superpowers:writing-plans` skill, from the design and from what earlier plans actually produced, such as the measured `num_envs` and the GPU memory recorded in `training/README.md`.
+- **Plan 1 is executed** ([plan](docs/superpowers/plans/2026-11-27-plan-1-training-foundations.md)) on branch `plan-1/training-foundations`, which branches from the design branch. It was executed natively (`superpowers:executing-plans`) and has had a whole-branch review. Its results feed Plan 2:
+  - `num_envs = 512` on the gap terrain (6.8 GB peak; 1024 and above run out of GPU memory);
+  - PIE baseline: at most a 0.30 m gap, at a 0.40 m drop. Plan 2 must score with the same `is_failure_contact_geom` rule;
+  - open items are listed in `training/README.md`.
+- **Stop points for the user:** model joint ranges wider than the config, or Warp and CPU MuJoCo disagreeing by more than 2 cm. Never loosen limits or tolerances to get past them.
+- **Plan 2 is next, not yet written. Plans 2–7** are written one at a time with the `superpowers:writing-plans` skill, from the design and from what earlier plans actually produced, such as the measured `num_envs` and the GPU memory recorded in `training/README.md`.
 - **After Plan 2:** decide, from its measured jump envelope, whether the Go2 is enough, whether to shrink the scene, or whether to evaluate the As2. Do this before Stage 1.
 - **Renting cloud GPUs** for training is deferred. The user will decide later. Assume the local RTX 3080.
 - **Installed but unused:** Gazebo Harmonic (OSRF `gz-harmonic` package). `ros-jazzy-ros-gz` is not installed and isn't needed.

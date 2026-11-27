@@ -42,7 +42,7 @@ The work is built in stages that **each end in something you can show**, with th
 | Stage | Plans | Demo at the end | Status |
 | --- | --- | --- | --- |
 | Design | | | ✅ Approved (2026-11-27) |
-| 0. Jump first | 1. Training foundations · 2. Jump experiment | Go2 standing jumps onto lower platforms with real joint limits; first measured jump range | 📝 Plan 1 written, not started |
+| 0. Jump first | 1. Training foundations · 2. Jump experiment | Go2 standing jumps onto lower platforms with real joint limits; first measured jump range | ✅ Plan 1 done (training environment, gap terrain, PIE baseline); Plan 2 next |
 | 1. Both robots, wired up | 3. Simulator node, ROS, Bird companion flight | Bird follows the Dog; Dog walks and jumps using oracle map and pose; RViz | ⏳ |
 | 2. Real eyes | 4. Perception and fusion | Map built live from both robots, coloured by source; jump on the real map | ⏳ |
 | 3. Rough landings | 5. Full jump policy | Jumps onto rubble the Dog never saw | ⏳ |
@@ -65,4 +65,4 @@ The work is built in stages that **each end in something you can show**, with th
 - An NVIDIA GPU. Developed on an RTX 3080 (10 GB).
 - Training runs in its own Python 3.11 environment (uv), kept separate from ROS.
 
-Setup and run instructions will be added as each plan is completed.
+Training setup, test commands, and measured results: [training/README.md](training/README.md). Run instructions for the full stack will be added as later plans complete.

@@ -20,7 +20,7 @@ Each robot contributes what it can see:
 - **Fusion engine: use the industry-standard package first.** [`elevation_mapping_cupy`](https://leggedrobotics.github.io/elevation_mapping_cupy/) from ETH's Robotic Systems Lab is the standard GPU elevation mapper for legged robots, and it has a ROS 2 Jazzy branch. It takes several point-cloud inputs, each with its own sensor noise model, and outputs a `GridMap` with `elevation` and `variance` layers. That's essentially the uncertainty-weighted fusion this design needs.
   - Feed it the Dog's LiDAR and depth points, and the Bird's depth points, each placed through TF: the Dog via the pose filter, the Bird via its drifting pose.
   - **The per-cell source isn't built in.** Run Bird-only and Dog-only instances alongside the fused one, and derive the `source` layer by comparing them. The same instances give the ablation maps. The maps are small, so three instances are cheap.
-  - **Validate early:** that variance fusion across multiple inputs works correctly on the Jazzy branch, that it runs fine next to MuJoCo's rendering on the 3080, and that it can hold a fixed, gap-anchored map rather than its usual map that moves with the robot.
+  - **Validate early.** This is the first task of Stage 2 ([Delivery stages](14-delivery-stages.md)). Check that variance fusion across multiple inputs works correctly on the Jazzy branch, that it runs fine next to MuJoCo's rendering on the 3080, and that it can hold a fixed, gap-anchored map rather than its usual map that moves with the robot.
   - **Fallback:** a small custom C++ fusion node on the `grid_map` library, implementing the rule below.
 - **The fused height map** stores, for each cell, a height, an uncertainty, and its source (Dog, Bird, or both). Where readings overlap, they are combined by uncertainty, so the more confident reading dominates. The source is kept for the video overlay and for the ablation.
 - **The Dog pose filter** is a Kalman filter in the gap frame:
@@ -28,6 +28,7 @@ Each robot contributes what it can see:
   - *Correction:* the Bird's tag sightings, applied **at their capture timestamp**. They arrive about 50–100 ms late, so the filter keeps a short history of past states.
 
   `robot_localization` is a reasonable starting point.
+- **Record real maps.** At every freeze, log the frozen fused map alongside the ground-truth terrain, for calibrating and fine-tuning the jump policy ([Dog control and the jump policy](06-dog-control.md)).
 - **LiDAR accumulation.** The L1 is sparse per frame, so near-edge heights are accumulated over about 1–2 s while the Dog stands at take-off.
 - **Freezing the map.** When the Dog is stopped at take-off and the map's uncertainty over the near edge and landing is below thresholds, `dog_commander` freezes the map, hands it to the policy, and triggers the jump.
 - **During the approach,** the Bird keeps the Dog's tag in view and steers it to the take-off pose in closed loop on the filter. Simulator ground truth of the Dog's pose is never used.

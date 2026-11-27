@@ -25,9 +25,11 @@ A simulated Unitree Go2 ("Dog") and a low-flying companion drone ("Bird") travel
 | 11 | [Hardware and how to run things](11-hardware-and-running.md) | PC specs, GPU sharing, environments, CPU and disk budgets |
 | 12 | [Left to the builder](12-left-to-builder.md) | Details deliberately left open |
 | 13 | [Sensors: matching the real robots](13-sensors.md) | Each simulated sensor checked against the real Go2 and Skydio X2, with deviations noted |
+| 14 | [Delivery stages](14-delivery-stages.md) | Six demoable stages (riskiest first), oracle stand-ins and their rules, risk reduction, and deferred GPU rental |
 
 ## Where to start
 
 - **For the vision:** read 1 and 2.
+- **For the build order:** read 14.
 - **To build:** read 3, then 5 through 9, and 13.
 - **Before training:** read 10 and 11.

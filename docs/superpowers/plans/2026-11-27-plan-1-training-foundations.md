@@ -1,4 +1,4 @@
-# Plan 1 of 6: Training Foundations Implementation Plan
+# Plan 1 of 7: Training Foundations Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -14,13 +14,18 @@ The robot's limits live in one YAML file at the repo root (`config/robots/go2_ed
 
 **Spec:** [docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/](../specs/2026-11-27-bird-guided-blind-jump/README.md). The tasks argue mainly from `10-constraints-and-go2.md`, `06-dog-control.md`, `09-world-and-knowledge.md`, and `11-hardware-and-running.md`.
 
-**Plan series:**
-1. **Training foundations (this plan)**
-2. Simulator node and ROS plumbing
-3. Perception and fusion
-4. Jump-policy training
-5. Bird flight, planner, and mission
-6. Evaluation and video
+**Plan series** (by delivery stage; see the spec's `14-delivery-stages.md`):
+
+| Stage | Plan |
+| --- | --- |
+| 0. Jump first | **1. Training foundations (this plan)**, 2. Jump experiment |
+| 1. Both robots, wired up (oracle mode) | 3. Simulator node, ROS plumbing, Bird companion flight |
+| 2. Real eyes | 4. Perception and fusion |
+| 3. Rough landings | 5. Full jump policy |
+| 4. Real decisions | 6. Survey, planner, and mission |
+| 5. Proof | 7. Evaluation and video |
+
+**Demo at the end of this plan:** the Go2 training on our own gap terrain in mjlab's viewer, with the real joint limits enforced. Plan 2 then turns this into real standing jumps.
 
 ## Global Constraints
 
@@ -155,7 +160,7 @@ git commit -m "feat(training): isolated mjlab environment with Unitree Go2 smoke
 - Test: `training/tests/test_robot_config.py`
 
 **Interfaces:**
-- Produces: `config/robots/go2_edu.yaml`, the single source of the robot's limits, also read by the C++ simulator in Plan 2.
+- Produces: `config/robots/go2_edu.yaml`, the single source of the robot's limits, also read by the C++ simulator in Plan 3.
 - Produces, in `dogbird_training.robot_config`:
   - `@dataclass(frozen=True) class JointLimits: torque_nm: float; range_deg: tuple[float, float]`
   - `@dataclass(frozen=True) class RobotConfig: name: str; model_xml: str; mass_kg: float; joints: dict[str, JointLimits]; sensor_mounts: dict[str, dict]`. `joints` keys are `"hip"`, `"thigh"`, and `"calf"`.
@@ -172,7 +177,7 @@ Fields:
   - hip: `torque_nm: 23.5`, `range_deg: [-48, 48]`
   - thigh: `torque_nm: 23.5`, `range_deg: [-200, 90]`
   - calf: `torque_nm: 45.0`, `range_deg: [-156, -48]`
-- `sensor_mounts`: entries for `lidar_l1`, `depth_d435i`, and `front_rgb`, each with `parent_body: base_link`, `pos: null`, and `quat: null`, plus the comment "fill from Unitree's Go2 description in Plan 2. Never guess."
+- `sensor_mounts`: entries for `lidar_l1`, `depth_d435i`, and `front_rgb`, each with `parent_body: base_link`, `pos: null`, and `quat: null`, plus the comment "fill from Unitree's Go2 description in Plan 3. Never guess."
 - `variants: {go2_x: {disable_sensors: [depth_d435i, foot_force]}}`, for the LiDAR-only ablation.
 
 - [ ] **Step 2: Write `training/tests/test_robot_config.py`**
@@ -256,7 +261,7 @@ git commit -m "feat(training): Go2 EDU robot config with actuator-realism checks
   - `roughness_range: tuple[float, float] = (0.0, 0.08)`: maximum ± deviation of landing cells.
   - `foothold_cell: float = 0.10`: edge length of the square landing cells.
   - `pit_depth: float = 2.0`: depth of the gap floor below the take-off top.
-  - `far_lip_height: float = 0.0`: height of an optional lip at the landing's near edge, above the nominal landing top. Plan 4 uses it for occlusion.
+  - `far_lip_height: float = 0.0`: height of an optional lip at the landing's near edge, above the nominal landing top. Plan 5 uses it for occlusion.
 - Produces: the terrain's `TerrainOutput.origin` is on the take-off platform at `(takeoff_length - 0.5, size[1] / 2, 0.0)`, facing +x.
 - Produces: the geometry contract that later plans rely on:
   - take-off top at z = 0 for x in [0, takeoff_length];
@@ -365,7 +370,7 @@ git commit -m "feat(training): gap-and-drop sub-terrain with uneven foothold lan
 - Consumes: from `unitree_rl_mjlab`, `src.tasks.velocity.config.go2.env_cfgs.unitree_go2_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg`, `unitree_go2_ppo_runner_cfg()`, and `VelocityOnPolicyRunner`. From mjlab, `register_mjlab_task(task_id, env_cfg, play_env_cfg, rl_cfg, runner_cls)` and `TerrainGeneratorCfg`. `GapDropTerrainCfg` from Task 3.
 - Produces: `gap_smoke_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg`. This is the Go2 rough config with `cfg.scene.terrain.terrain_generator` replaced by `TerrainGeneratorCfg(size=(8.0, 4.0), num_rows=6, curriculum=True, sub_terrains={"gap_drop": GapDropTerrainCfg()})`.
 - Produces: the registered task id **`DogBird-GO2-GapSmoke`**. Importing `dogbird_training.tasks` registers it.
-- This is a pipeline smoke test, **not** the jump policy. The reward stays Unitree's velocity reward. Plan 4 builds the real jump task.
+- This is a pipeline smoke test, **not** the jump policy. The reward stays Unitree's velocity reward. Plan 2 builds the first real jump task (flat drop-downs). Plan 5 builds the full one.
 
 - [ ] **Step 1: Write `training/tests/test_gap_smoke_task.py`**
 
@@ -497,5 +502,6 @@ git commit -m "test(training): Warp and CPU MuJoCo agree on landing contacts"
 
 ## Out of scope here (later plans)
 
-- **Plan 2:** the LiDAR, camera, and depth sensor mount poses (filled from Unitree's description), and the C++ simulator.
-- **Plan 4:** the jump task, rewards, the training-map synthesis, the visibility rule, and the envelope measurement.
+- **Plan 2:** the first jump task. Standing jumps onto flat drop-down platforms (this plan's terrain with `roughness_range = (0, 0)`), real limits, a perfect height map, and a first measured envelope. It decides whether the Go2 is enough, or the scene shrinks or the As2 is evaluated, before Stage 1.
+- **Plan 3:** the LiDAR, camera, and depth sensor mount poses (filled from Unitree's description), the C++ simulator, and the oracle stand-ins.
+- **Plan 5:** the full jump task: uneven landings, the training-map synthesis calibrated on real recorded maps, the visibility rule, and the envelope measurement.

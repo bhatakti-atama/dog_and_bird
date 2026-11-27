@@ -28,7 +28,7 @@ Part of the [Bird-Guided Blind Jump design](README.md).
 - **Vertical (step-up) jump finale**: the target's ledge is **higher**, and the last move is jumping up onto it. Expect roughly 0.2–0.3 m from standing ([Constraints and Go2 capabilities](10-constraints-and-go2.md)). This needs step-up jumps added to training. The core parkour (drop-down gap jumps) stays in this milestone. Only this upward variant is a stretch goal.
 
 **Anti-goals: the project fails if any of these is true, even if it technically works**
-- The terrain, the take-off point, or the **Dog's** pose is hardcoded or read from the simulator's ground truth at run time. Ground truth is allowed only for evaluation and training, and for the Bird's own pose, **with simulated drift noise added** ([Bird flight: the companion](08-bird-flight.md)).
+- The terrain, the take-off point, or the **Dog's** pose is hardcoded or read from the simulator's ground truth at run time. Ground truth is allowed only for evaluation and training, for the Bird's own pose **with simulated drift noise added** ([Bird flight: the companion](08-bird-flight.md)), and for clearly labelled **oracle-mode stand-ins** during development ([Delivery stages](14-delivery-stages.md)). Oracle mode never produces evidence or the showcase video.
 - The Dog's own sensors could have measured the landing from the take-off pose.
 - The jump only succeeds for the one gap in the video.
 - The simulated Go2 is stronger than the real one: its joint torque or speed limits exceed the real robot's ([Constraints and Go2 capabilities](10-constraints-and-go2.md)).

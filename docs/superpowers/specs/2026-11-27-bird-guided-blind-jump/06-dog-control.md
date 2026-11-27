@@ -10,6 +10,7 @@ Part of the [Bird-Guided Blind Jump design](README.md).
   - cells neither robot could see are marked unknown.
 
   No images are rendered during training. Noise levels come from the measured fusion error. The terrain is static and the map is frozen, so delay doesn't change the heights. It shows up as error in where the Dog is placed within the map at freeze. That pose error is randomised using the measured ROS delay ([Architecture: processes, languages, interfaces](05-architecture.md)) and the Bird's drift noise ([Bird flight: the companion](08-bird-flight.md)).
+- **Calibrate against real maps.** From Stage 2 on, real fused maps recorded at take-off, paired with ground truth, calibrate this synthesis: its noise, holes, and smoothing. They're also used to check and fine-tune the policy. A policy that only works on synthesised maps isn't done ([Delivery stages](14-delivery-stages.md)).
 - **Uneven landings** are randomised in training: roughness, gaps between footholds, and slope. The policy learns where to put its feet.
 - **The jump envelope** is the range of gap widths, drop heights, and landing roughness the policy clears with **at least 90% success**. It is *measured* in evaluation, not assumed. The planner reads it from a config file produced by that evaluation. The envelope's edge is the Bird's refusal boundary.
 - Walking to the take-off pose uses a learned Go2 locomotion policy, starting from `unitree_rl_mjlab`'s Go2 velocity-tracking task.

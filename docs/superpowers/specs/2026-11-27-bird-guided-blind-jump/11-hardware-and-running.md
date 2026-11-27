@@ -43,4 +43,5 @@ Part of the [Bird-Guided Blind Jump design](README.md).
 
    Record bags selectively, and keep large data under one data directory so it can move to `sda2` if the system drive fills.
 6. **VLMs** don't fit alongside simulation and training on this GPU (see the non-goals).
-7. **Native, not Docker.** Development runs natively on the installed Jazzy. Docker would add GPU, EGL-rendering, and display passthrough friction for no gain day to day. A Docker image for others to run the demo is an optional packaging step at the end. ("Container" elsewhere in this design means a ROS 2 component container, used only if measurement calls for it; see [Architecture](05-architecture.md).)
+7. **Renting GPUs is deferred.** Cloud GPU training is an option to decide on later ([Delivery stages](14-delivery-stages.md)). Everything assumes this PC for now.
+8. **Native, not Docker.** Development runs natively on the installed Jazzy. Docker would add GPU, EGL-rendering, and display passthrough friction for no gain day to day. A Docker image for others to run the demo is an optional packaging step at the end. ("Container" elsewhere in this design means a ROS 2 component container, used only if measurement calls for it; see [Architecture](05-architecture.md).)

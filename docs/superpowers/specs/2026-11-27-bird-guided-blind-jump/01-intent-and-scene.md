@@ -32,7 +32,7 @@ The research contribution has two parts:
 **Refusal shot and routes** *(my call)*: one continuous mission run. The world contains a small set of authored candidate routes from the start to the target's ledge, each crossing different gaps. The Bird detects and maps each gap itself. It refuses route A at gap A, switches the pair to another route, and the Dog jumps gap B on the way to the target. The target coordinate and the candidate route waypoints are authored. Every gap's geometry must be found by the Bird. A full route planner for open terrain is out of scope.
 
 Success means **both** of these:
-- **The video:** a recording of the scene above, end to end, with no scripted or hardcoded terrain values anywhere in the pipeline.
+- **The video:** a recording of the scene above, end to end, in **real mode** (no oracle stand-ins), with no scripted or hardcoded terrain values anywhere in the pipeline.
 - **The evidence** *(my call: this is what makes it hold up to scrutiny)*:
   - a large **split** batch over randomised gaps (width, drop height, landing roughness, approach angle, far-side occluder). Mapping and fusion error are measured on rendered frames against ground truth, and the jump policy is evaluated separately with that measured error injected.
   - a smaller **end-to-end** batch, about 30 full-pipeline runs, to confirm the split numbers hold for the whole system.

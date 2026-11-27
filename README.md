@@ -31,28 +31,31 @@ It's built as a showcase that also holds up to research scrutiny. Everything run
 | Robots | **Go2 EDU** (joint limits and sensors match the real robot) and **Skydio X2** (sensors modelled on the real drone) |
 
 **Rules that keep the results honest:**
-- No robot reads the simulator's true positions or terrain at run time.
+- No robot reads the simulator's true positions or terrain at run time. The only exception is clearly labelled development runs in "oracle" mode, which never count as evidence.
 - The simulated Go2 is never stronger than the real one.
 - Every test world is checked automatically to confirm the Dog really can't see its landing.
 
 ## Progress
 
-| Stage | Status |
-| --- | --- |
-| Design | ✅ Approved (2026-11-27) |
-| Plan 1: Training foundations (environment, robot limits, gap terrain, physics parity) | 📝 Written, not started |
-| Plan 2: Simulator node and ROS plumbing | ⏳ To be written |
-| Plan 3: Perception and fusion | ⏳ To be written |
-| Plan 4: Jump-policy training | ⏳ To be written |
-| Plan 5: Bird flight, planner, and mission | ⏳ To be written |
-| Plan 6: Evaluation and video | ⏳ To be written |
+The work is built in stages that **each end in something you can show**, with the riskiest part (the jump itself) first. Early stages use clearly labelled *oracle* stand-ins (simulator ground truth in place of perception), so the full mission runs end to end from Stage 1. Each later stage swaps a stand-in for the real component. Evidence and the final video always run in real mode.
+
+| Stage | Plans | Demo at the end | Status |
+| --- | --- | --- | --- |
+| Design | | | ✅ Approved (2026-11-27) |
+| 0. Jump first | 1. Training foundations · 2. Jump experiment | Go2 standing jumps onto lower platforms with real joint limits; first measured jump range | 📝 Plan 1 written, not started |
+| 1. Both robots, wired up | 3. Simulator node, ROS, Bird companion flight | Bird follows the Dog; Dog walks and jumps using oracle map and pose; RViz | ⏳ |
+| 2. Real eyes | 4. Perception and fusion | Map built live from both robots, coloured by source; jump on the real map | ⏳ |
+| 3. Rough landings | 5. Full jump policy | Jumps onto rubble the Dog never saw | ⏳ |
+| 4. Real decisions | 6. Survey, planner, mission | Full mission: survey, refuse a gap, detour, jump, reach the target | ⏳ |
+| 5. Proof | 7. Evaluation and video | Evidence numbers and the polished video, in real mode | ⏳ |
 
 **After this milestone:** running jumps, which are the next milestone. Two stretch goals: an upward jump finale onto a higher ledge, and more personality in the Bird's flying.
 
-**Out of scope for now:** vision-language models (too heavy for the current PC), PX4 flight software, and real hardware.
+**Out of scope for now:** vision-language models (too heavy for the current PC), PX4 flight software, and real hardware. Renting cloud GPUs to speed up training is a possible later decision.
 
 ## Documentation
 
+- **[Delivery stages](docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/14-delivery-stages.md):** the build order, oracle stand-ins, and risk reduction.
 - **[Design](docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/README.md):** the full approved design, split into topic files. It covers the decisions and the alternatives rejected, the sensors checked against the real robots, related work, and hardware.
 - **[Plan 1](docs/superpowers/plans/2026-11-27-plan-1-training-foundations.md):** the first implementation plan.
 

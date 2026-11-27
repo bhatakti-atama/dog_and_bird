@@ -11,19 +11,23 @@ The design is approved, but no code exists yet: there is no workspace, and no bu
 ## Status and next steps (as of 2026-11-27)
 
 - **Design:** approved and committed on branch `design/bird-guided-blind-jump`. `main` has no commits yet. The original Gazebo-based project plan was replaced by README.md; the design records why it was superseded.
-- **The build is split into six plans,** executed in order:
-  1. Training foundations
-  2. Simulator node and ROS plumbing
-  3. Perception and fusion
-  4. Jump-policy training
-  5. Bird flight, planner, and mission
-  6. Evaluation and video
+- **The build is split into seven plans across six demoable stages,** riskiest first. See the spec's [14-delivery-stages.md](docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/14-delivery-stages.md):
+  - Stage 0, jump first: Plan 1 (training foundations), Plan 2 (jump experiment)
+  - Stage 1, both robots wired up in oracle mode: Plan 3 (simulator node, ROS, Bird flight)
+  - Stage 2, real eyes: Plan 4 (perception and fusion)
+  - Stage 3, rough landings: Plan 5 (full jump policy)
+  - Stage 4, real decisions: Plan 6 (survey, planner, mission)
+  - Stage 5, proof: Plan 7 (evaluation and video)
+
+  Every stage must end with a working demo before the next one starts.
 - **Only Plan 1 is written:** [docs/superpowers/plans/2026-11-27-plan-1-training-foundations.md](docs/superpowers/plans/2026-11-27-plan-1-training-foundations.md). It has **not been executed**. The user deliberately paused before execution and will say when to start.
 - **Execution mode chosen: native.** One agent implements the plan inline, using the `superpowers:executing-plans` skill, followed by one whole-branch review. Don't start without the user's go-ahead.
 - **Plan 1 needs the user for:**
   - installing `uv` (not yet installed), and `sudo apt` for the packages its Task 1 lists;
   - two planned stop points: model joint ranges wider than the official spec, or Warp and CPU MuJoCo disagreeing by more than 2 cm. Never loosen limits or tolerances to get past them.
-- **Plans 2–6** are written one at a time with the `superpowers:writing-plans` skill, from the design and from what earlier plans actually produced, such as the measured `num_envs` and the GPU memory recorded in `training/README.md`.
+- **Plans 2–7** are written one at a time with the `superpowers:writing-plans` skill, from the design and from what earlier plans actually produced, such as the measured `num_envs` and the GPU memory recorded in `training/README.md`.
+- **After Plan 2:** decide, from its measured jump envelope, whether the Go2 is enough, whether to shrink the scene, or whether to evaluate the As2. Do this before Stage 1.
+- **Renting cloud GPUs** for training is deferred. The user will decide later. Assume the local RTX 3080.
 - **Installed but unused:** Gazebo Harmonic (OSRF `gz-harmonic` package). `ros-jazzy-ros-gz` is not installed and isn't needed.
 
 ## What the project is
@@ -47,7 +51,7 @@ A simulated Unitree Go2 EDU ("Dog") and a low-flying Skydio X2 drone ("Bird") tr
 ## Rules that are easy to break
 
 These are anti-goals in the design. Violating them invalidates the results.
-- **No ground truth at run time.** True poses and terrain go only under `/ground_truth/...`, for evaluation. No runtime node subscribes to it. The only exception is the Bird's own pose, published on `/bird/odom` with drift noise already added. The Dog's pose comes only from the fusion filter.
+- **No ground truth at run time.** True poses and terrain go only under `/ground_truth/...`, for evaluation. No runtime node subscribes to it. The one development exception is **oracle mode** (`mode:=oracle`): only `oracle_*` stand-in nodes may read ground truth, their output is labelled ORACLE everywhere, and evaluation and the showcase video must run in real mode. The only exception is the Bird's own pose, published on `/bird/odom` with drift noise already added. The Dog's pose comes only from the fusion filter.
 - **No hardcoded terrain.** Gap geometry, take-off points, and landing targets must be measured by the robots, never authored. Only the target coordinate and the candidate route waypoints are authored.
 - **Actuator realism.** The Go2 model's limits must match the real robot: hip and thigh 23.5 N·m, knee 45 N·m, and the official joint ranges. Use Unitree's own model, not MuJoCo Menagerie's.
 - **The visibility rule.** From the take-off pose, the Dog's sensors may see the near edge but must not be able to measure the landing. Generated worlds that fail the automatic check are rejected.

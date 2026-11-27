@@ -62,6 +62,33 @@ Measured 2026-11-27 on the RTX 3080 (10 GB):
 The training process itself used about 0.95 GB. The checkpoints were written to
 `$DOGBIRD_DATA/logs/rsl_rl/go2_velocity/<timestamp>/model_49.pt`. Both CLI flags worked as written.
 
+## Smoke run: Go2 on the gap terrain (Task 4)
+
+```bash
+cd training/third_party/unitree_rl_mjlab
+uv run --project ../.. python -c "import dogbird_training.tasks, runpy, sys; sys.argv=['train.py','DogBird-GO2-GapSmoke','--env.scene.num-envs=512','--agent.max-iterations=100']; runpy.run_path('scripts/train.py', run_name='__main__')"
+```
+
+Measured 2026-11-27 on the RTX 3080 (10 GB), desktop baseline about 1.6 GB:
+
+| num_envs | Result | Peak GPU memory (whole card) | Mean iteration time |
+| --- | --- | --- | --- |
+| 2048 | Warp CUDA out of memory during setup | 9751 MiB at failure | – |
+| 1024 | Warp CUDA out of memory (CUDA graph creation) | 9764 MiB at failure | – |
+| **512** | **100 iterations completed** | **6779 MiB** | **0.605 s** |
+
+**Default for later plans: `num_envs = 512` on this terrain.** That is 4× fewer environments
+than the flat task (2048 at 2.5 GB). Unverified hypothesis: the terrain's geom count. The
+landing is a grid of 10 cm boxes, about 1,700 per sub-terrain and about 10,000 across the 6
+rows, and Warp sizes its collision buffers by geoms and environments. Plan 2 should measure
+this before training at scale. Options: coarser cells, fewer rows, a heightfield landing,
+or tuning Warp's contact buffer sizes.
+
+Warning seen in the GPU tests (MuJoCo Warp): "MULTICCD is enabled, but the scene contains CCD
+pairs without multicontact support: [('CYLINDER', 'BOX')]. At most 1 contact will be generated
+for these pairs." The cylinders are the Go2's hip, base and calf collision geoms, against our
+terrain boxes. Task 5's Warp/CPU parity check covers landing contacts.
+
 ## Resolved: Go2 joint ranges (Task 2 stop point, 2026-11-27)
 
 `test_model_joint_ranges_within_config` failed against the spec-sheet ranges first written in

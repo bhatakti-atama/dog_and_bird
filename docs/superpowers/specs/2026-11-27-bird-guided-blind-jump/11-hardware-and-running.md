@@ -21,7 +21,8 @@ Part of the [Bird-Guided Blind Jump design](README.md).
 2. **Training gets its own Python environment** (a venv, or uv), separate from ROS.
    - PyTorch's and Warp's CUDA pip wheels bundle CUDA, so there's no system CUDA toolkit to install. mjlab recommends Python 3.11 (3.10–3.13 supported). Use uv to pin 3.11 in this environment without touching the system's 3.12.
    - ROS nodes use Jazzy's system Python.
-   - The boundary between the two is the exported ONNX policy file. Never install PyTorch, Warp, or mjlab into ROS's Python, or ROS packages into the training environment.
+   - `parkour_mjlab` (the off-the-shelf baseline) pins older versions (mjlab 1.2.0, MuJoCo 3.5.0), so it gets a **third, separate environment**. It exchanges only MJCF scene files and CSV results with ours.
+   - The boundary between the training environment and ROS is the exported ONNX policy file. Never install PyTorch, Warp, or mjlab into ROS's Python, or ROS packages into the training environment.
 3. **CPU budget for the live demo** (6 cores):
 
    | Work | Cores |

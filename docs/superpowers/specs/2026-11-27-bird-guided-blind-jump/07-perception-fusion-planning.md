@@ -8,11 +8,11 @@ Each robot contributes what it can see:
 
 **Bird perception**
 - AprilTag detection (e.g. `apriltag_ros` or the `apriltag` library) on the Bird's RGB image gives the Dog's pose.
-- Depth from the Bird's camera is projected into far-side heights.
+- The Bird's stereo-style depth ([Sensors](13-sensors.md)) is projected into far-side points.
 - Every output is timestamped at **image capture time** and carries uncertainty.
 
 **Dog perception**
-- Depth and LiDAR are projected into near-side heights, with uncertainty.
+- Depth and LiDAR are projected into near-side points, with uncertainty.
 - By the visibility rule ([World, visibility rule, and what is known at spawn](09-world-and-knowledge.md)), these can never cover the landing.
 
 **Fusion**

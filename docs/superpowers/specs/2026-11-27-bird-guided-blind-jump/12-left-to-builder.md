@@ -2,7 +2,7 @@
 
 Part of the [Bird-Guided Blind Jump design](README.md).
 
-- Package layout beyond `dog_bird_interfaces`. The original plan's `dog_bird_sim`, `dog_bird_bringup`, `dog_bird_perception`, and `dog_bird_planner` are a reasonable default, plus a fusion package and a training directory outside the ROS workspace.
+- Package layout beyond `dog_bird_interfaces`. A reasonable default: `dog_bird_sim`, `dog_bird_bringup`, `dog_bird_perception`, `dog_bird_fusion`, and `dog_bird_planner`, with the `training/` directory outside the ROS workspace (as Plan 1 creates it).
 - Whether to stay on Fast DDS or move to `rmw_zenoh_cpp`, and whether to compose the C++ nodes into one container. Decide both by measuring the delay and CPU use.
 - The robot config file's format. It must hold the model path, per-joint torque, velocity, and range limits, and the sensor mount poses, so a robot swap (e.g. to the As2) changes only that file and retraining.
 - Whether walking and jumping are one policy or two, and how control switches between them.

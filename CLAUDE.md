@@ -41,7 +41,7 @@ A simulated Unitree Go2 EDU ("Dog") and a low-flying Skydio X2 drone ("Bird") tr
 | Area | Choice |
 | --- | --- |
 | Simulation | MuJoCo, for both robots and the world. Gazebo is installed but not used |
-| Training | mjlab (MuJoCo Warp + PyTorch, RSL-RL), starting from Unitree's `unitree_rl_mjlab`. It runs in its **own Python 3.11 environment (uv), outside ROS**. Its only link to ROS is the exported ONNX policy |
+| Training | mjlab (MuJoCo Warp + PyTorch, RSL-RL), starting from Unitree's `unitree_rl_mjlab`. It runs in its **own Python 3.11 environment (uv), outside ROS**. Its only link to ROS is the exported ONNX policy. The off-the-shelf baseline `parkour_mjlab` (mjlab 1.2.0 / MuJoCo 3.5.0) gets its own separate environment |
 | Middleware | ROS 2 Jazzy, native, no Docker |
 | C++ | The simulator node (physics, rendering, and the ONNX policy runner *inside* the node), perception, and fusion |
 | Python | Planner, mission logic, `dog_commander`, Bird flight behaviour, launch, and evaluation |
@@ -51,7 +51,9 @@ A simulated Unitree Go2 EDU ("Dog") and a low-flying Skydio X2 drone ("Bird") tr
 ## Rules that are easy to break
 
 These are anti-goals in the design. Violating them invalidates the results.
-- **No ground truth at run time.** True poses and terrain go only under `/ground_truth/...`, for evaluation. No runtime node subscribes to it. The one development exception is **oracle mode** (`mode:=oracle`): only `oracle_*` stand-in nodes may read ground truth, their output is labelled ORACLE everywhere, and evaluation and the showcase video must run in real mode. The only exception is the Bird's own pose, published on `/bird/odom` with drift noise already added. The Dog's pose comes only from the fusion filter.
+- **No ground truth at run time.** True poses and terrain go only under `/ground_truth/...`, for evaluation. No runtime node subscribes to it. The Dog's pose comes only from the fusion filter. Two deliberate exceptions:
+  - **The Bird's own pose** is ground truth with drift noise already added, published on `/bird/odom`.
+  - **Oracle mode** (`mode:=oracle`), for development only: just the `oracle_*` stand-in nodes may read ground truth, their output is labelled ORACLE everywhere, and evaluation and the showcase video must run in real mode.
 - **No hardcoded terrain.** Gap geometry, take-off points, and landing targets must be measured by the robots, never authored. Only the target coordinate and the candidate route waypoints are authored.
 - **Actuator realism.** The Go2 model's limits must match the real robot: hip and thigh 23.5 N·m, knee 45 N·m, and the official joint ranges. Use Unitree's own model, not MuJoCo Menagerie's.
 - **The visibility rule.** From the take-off pose, the Dog's sensors may see the near edge but must not be able to measure the landing. Generated worlds that fail the automatic check are rejected.

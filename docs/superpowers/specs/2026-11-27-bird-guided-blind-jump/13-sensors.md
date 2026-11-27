@@ -33,7 +33,7 @@ Each simulated sensor is modelled on what the real robot carries, so the claim "
 | **Weight** | About 1.33 kg with battery | **Matches.** The Menagerie model is 1.325 kg: four 0.25 kg rotor arms plus a 0.325 kg body. It has four thrust motors of 0–13 N each, and only a third-person tracking camera, so all the sensors above are added |
 
 **Consequences for the design**
-- "Angled RGB-D camera" in other documents means this pair: the gimbal RGB camera for tags and video, and stereo-style depth from the navigation cameras for heights.
+- **The Bird's "camera" is a pair.** The gimbal RGB camera handles tags and video, and stereo-style depth from the navigation cameras handles heights.
 - **Stereo error growing with distance** gives an honest reason why the survey map is coarse and the close-up scout is needed. It should be modelled, not replaced with a flat noise level.
 
 ## Simulation assets: what exists, and what we add

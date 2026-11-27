@@ -24,7 +24,7 @@ It's built as a showcase that also holds up to research scrutiny. Everything run
 | Area | Approach |
 | --- | --- |
 | Simulation | MuJoCo, for both robots and the world. Training and demo use the same physics |
-| Learning | The jump policy is trained with mjlab (MuJoCo Warp + PyTorch), starting from Unitree's `unitree_rl_mjlab` |
+| Learning | Walking and jump policies are trained with mjlab (MuJoCo Warp + PyTorch), starting from Unitree's `unitree_rl_mjlab`. Existing open-source policies are tested first at each stage, and we train our own only where they fall short |
 | Middleware | ROS 2 Jazzy. C++ for the simulator, perception, and fusion; Python for planning and mission logic |
 | Shared terrain map | `elevation_mapping_cupy`, combining the Dog's LiDAR and depth camera with the Bird's cameras |
 | Localisation | The Bird tracks an AprilTag on the Dog's back for centimetre-level positioning; `robot_localization` filters the Dog's pose |

@@ -2,7 +2,7 @@
 
 Part of the [Bird-Guided Blind Jump design](README.md).
 
-The project is built in **stages that each end in a demo you can show**. The riskiest part, the jump itself, comes first, and the whole system is connected early. Each stage maps to one implementation plan.
+The project is built in **stages that each end in a demo you can show**. The riskiest part, the jump itself, comes first, and the whole system is connected early. Each stage maps to one implementation plan, except Stage 0, which has two.
 
 ## The method: oracle stand-ins first, then replace
 
@@ -32,7 +32,7 @@ The Bird's own pose isn't an oracle. It's always ground truth plus drift noise, 
 | **4. Real decisions** | Plan 6: survey, planner, refusals, routes, mission | The full mission: opening survey, refuse gap A, detour, jump gap B, reach the target | Planner thresholds against the measured envelope |
 | **5. Proof** | Plan 7: evaluation and video | Evidence numbers, comparison runs, the LiDAR-only (Go2 X) run, and the polished video, all in real mode | None new. This stage is packaging |
 
-Plan 2 replaces the "quick jump experiment" idea. It's a deliberately small task: standing jumps onto flat drop-down platforms, real limits, a perfect height map, and no fusion noise. It reuses Plan 1's terrain with `roughness_range = (0, 0)`. Its measured envelope sets the scene sizes for every later stage. Use [`parkour_mjlab`](https://github.com/yhx1203/parkour_mjlab) (Apache-2.0, mjlab-based, with a released Go2 checkpoint) as the structural reference for this task (see [Dog control](06-dog-control.md)).
+**Plan 2, the jump experiment,** is a deliberately small task: standing jumps onto flat drop-down platforms, real limits, a perfect height map, and no fusion noise. It reuses Plan 1's terrain with `roughness_range = (0, 0)`. Its measured envelope sets the scene sizes for every later stage. Use [`parkour_mjlab`](https://github.com/yhx1203/parkour_mjlab) (Apache-2.0, mjlab-based, with a released Go2 checkpoint) as the structural reference for this task (see [Dog control](06-dog-control.md)).
 
 ## Test existing models first, then train our own
 

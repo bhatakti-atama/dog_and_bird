@@ -89,6 +89,21 @@ pairs without multicontact support: [('CYLINDER', 'BOX')]. At most 1 contact wil
 for these pairs." The cylinders are the Go2's hip, base and calf collision geoms, against our
 terrain boxes. Task 5's Warp/CPU parity check covers landing contacts.
 
+## Physics parity: Warp against CPU MuJoCo (Task 5)
+
+`tests/test_physics_parity.py` drops the Go2 from 0.3 m above a gap-terrain landing, holds its
+default pose for 1000 steps, and compares the settled base position in both backends. The
+robot is built with mjlab's `Entity` (training's actuators, collisions and default pose), and
+the model gets the gap task's `MujocoCfg`: 5 ms timestep, implicitfast, Newton, pyramidal cone.
+
+Measured 2026-11-27 (tolerance 2 cm):
+
+| Seed | Difficulty | Settled base z | CPU–Warp distance |
+| --- | --- | --- | --- |
+| 0 | 0.0 | 0.178 m | 0.005 cm |
+| 1 | 0.5 | 0.002 m | 0.016 cm |
+| 2 | 1.0 | −0.144 m | 0.003 cm |
+
 ## Resolved: Go2 joint ranges (Task 2 stop point, 2026-11-27)
 
 `test_model_joint_ranges_within_config` failed against the spec-sheet ranges first written in

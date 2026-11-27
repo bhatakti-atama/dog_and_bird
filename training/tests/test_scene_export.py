@@ -1,0 +1,16 @@
+import mujoco, pytest
+from dogbird_training.scene_export import export_gap_scene, export_sweep
+from helpers import height_at
+
+def test_exported_scene_has_gap_where_expected(tmp_path):
+    p = export_gap_scene(0.50, 0.25, 0.0, seed=0, path=tmp_path / "s.xml")
+    m = mujoco.MjModel.from_xml_path(str(p))
+    takeoff = 3.0  # GapDropTerrainCfg default takeoff_length
+    assert height_at(m, takeoff - 0.01, 2.0) == pytest.approx(0.0, abs=1e-6)
+    assert height_at(m, takeoff + 0.25, 2.0) == pytest.approx(-2.0, abs=1e-6)
+    assert height_at(m, takeoff + 0.60, 2.0) == pytest.approx(-0.25, abs=1e-6)
+
+def test_sweep_grid(tmp_path):
+    paths = export_sweep(tmp_path)
+    assert len(paths) == 32
+    assert (tmp_path / "gap_w0.80_d0.40.xml") in paths

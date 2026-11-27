@@ -1,17 +1,11 @@
 import mujoco, numpy as np, pytest
 from dogbird_training.terrains import GapDropTerrainCfg
+from helpers import height_at
 
 def build(cfg, difficulty, seed=0):
     spec = mujoco.MjSpec(); spec.worldbody.add_body(name="terrain")
     out = cfg.function(difficulty, spec, np.random.default_rng(seed))
     return out, spec.compile()
-
-def height_at(model, x, y):
-    data = mujoco.MjData(model); mujoco.mj_forward(model, data)
-    geomid = np.array([-1], dtype=np.int32)
-    d = mujoco.mj_ray(model, data, np.array([x, y, 5.0]), np.array([0, 0, -1.0]),
-                      None, 1, -1, geomid)
-    return 5.0 - d
 
 def test_gap_width_at_difficulty_extremes():
     cfg = GapDropTerrainCfg()

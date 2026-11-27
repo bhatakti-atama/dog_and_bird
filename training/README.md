@@ -104,6 +104,51 @@ Measured 2026-11-27 (tolerance 2 cm):
 | 1 | 0.5 | 0.002 m | 0.016 cm |
 | 2 | 1.0 | −0.144 m | 0.003 cm |
 
+## Off-the-shelf baseline: parkour_mjlab Go2 PIE on our gaps (Task 6)
+
+| Component | Source | Commit |
+| --- | --- | --- |
+| `parkour_mjlab` | https://github.com/yhx1203/parkour_mjlab | `0e2cb60f4af9645ea9fc0a9645ae752129f80645` (2026-10-21) |
+
+It has its own environment, `training/third_party/parkour_mjlab/.venv`, with mjlab 1.2.0,
+MuJoCo 3.5.0 and onnxruntime 1.32.0 (CPU). The two environments exchange only plain MJCF
+scenes and a CSV.
+
+```bash
+cd training/third_party/parkour_mjlab && uv venv --python 3.11 .venv && uv pip install --python .venv -e .
+# Sanity check on PIE's own stairs scene (headless: the policy renders depth through EGL)
+MUJOCO_GL=egl .venv/bin/python deploy/pie/sim2sim/go2_pie_sim2sim.py --checkpoint-file logs/rsl_rl/go2_pie/policy.onnx --headless --duration 20
+# Export our scenes (main env), then sweep (PIE env)
+cd training && uv run python -c "from dogbird_training.scene_export import export_sweep; from pathlib import Path; import os; export_sweep(Path(os.environ.get('DOGBIRD_DATA', os.path.expanduser('~/dogbird_data'))) / 'offshelf/scenes')"
+MUJOCO_GL=egl third_party/parkour_mjlab/.venv/bin/python offshelf/pie_gap_sweep.py --scenes "$DOGBIRD_DATA/offshelf/scenes"
+```
+
+**Sanity check (2026-11-27): it passed.** PIE climbed its stairs scene. The base reached
+z ≈ 1.01 m on the 0.72 m landing (0.72 m plus about 0.29 m standing height), and PIE came
+back down to x = 8.5 m. PIE's limits are real-robot limits: effort 23.5 / 23.5 / 45 N·m, and
+joint ranges inside the URDF's (thigh capped at 2.2 rad).
+
+**Harness control:** on a 0.01 m gap with a 0.05 m drop, PIE succeeded in 5 of 5 trials.
+The terrain heights in PIE's model were checked by ray casting.
+
+**Sweep (2026-11-27):** 20 trials per scene, start 1.0 m before the edge (±0.2 m in x and y),
+commanded 1.0 m/s. Results in `$DOGBIRD_DATA/offshelf/pie_gap_sweep.csv`. Success rate:
+
+| Gap width (m) | drop 0.05 | drop 0.15 | drop 0.25 | drop 0.40 |
+| --- | --- | --- | --- | --- |
+| 0.10 | 0.10 | **1.00** | **1.00** | **1.00** |
+| 0.20 | 0.00 | 0.15 | 0.80 | **1.00** |
+| 0.30 | 0.00 | 0.00 | 0.00 | **0.95** |
+| 0.40–0.80 | 0.00 | 0.00 | 0.00 | 0.00 |
+
+**Largest gap with success rate ≥ 0.9: 0.30 m, at a 0.40 m drop only.** By drop, the largest
+such gap is: none at 0.05 m, 0.10 m at 0.15 m, 0.10 m at 0.25 m, and 0.30 m at 0.40 m. Every
+failure was a trunk, hip, thigh or calf contact with the terrain. PIE walks into the gap rather
+than jumping. Deeper drops help, because the body falls clear of the landing's near edge.
+This is an upper reference: PIE has a run-up (walking at 1 m/s), while our target is a
+standing jump. Nothing PIE achieves here covers the design's 0.4–0.8 m gaps, which is the
+evidence that we need to train our own jump policy (Plan 2).
+
 ## Resolved: Go2 joint ranges (Task 2 stop point, 2026-11-27)
 
 `test_model_joint_ranges_within_config` failed against the spec-sheet ranges first written in

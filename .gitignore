@@ -61,3 +61,7 @@ MUJOCO_LOG.TXT
 *.swp
 *~
 .DS_Store
+
+# --- Exception: review media is kept in git on purpose (user decision, 2026-11-27) ---
+# One folder per feature: docs/media/<date>_<feature>_<commit>/ with a README.
+!docs/media/**

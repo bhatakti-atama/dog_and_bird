@@ -1,0 +1,7 @@
+training/.venv/
+**/.venv/
+**/logs/
+__pycache__/
+*.pt
+.superpowers/
+*.egg-info/

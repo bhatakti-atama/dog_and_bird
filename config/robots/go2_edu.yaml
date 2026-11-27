@@ -1,0 +1,44 @@
+# Go2 EDU limits: the single source of the robot's limits for training (training/)
+# and for the C++ simulator (Plan 3). The simulated Go2 must never be stronger than the real one.
+name: go2_edu
+model_xml: training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/go2.xml
+mass_kg: 15.0
+
+# Joint ranges: Unitree's go2_description URDF (unitree_ros), which matches unitree_mujoco and
+# unitree_rl_mjlab. URDF radians are converted to degrees and rounded outward at 4 decimals.
+# Thigh ranges differ front and rear in Unitree's convention. The spec-sheet ranges
+# (hip ±48°, thigh −200…90°) are a different convention and are not used; see training/README.md.
+# Torques: unitree_rl_mjlab's per-joint values (the URDF lists 23.7 / 45.43 N·m).
+joints:
+  hip:              # URDF ±1.0472 rad
+    torque_nm: 23.5
+    range_deg: [-60.0002, 60.0002]
+  thigh_front:      # URDF −1.5708 … 3.4907 rad
+    torque_nm: 23.5
+    range_deg: [-90.0003, 200.0024]
+  thigh_rear:       # URDF −0.5236 … 4.5379 rad
+    torque_nm: 23.5
+    range_deg: [-30.0001, 260.0026]
+  calf:             # URDF −2.7227 … −0.83776 rad
+    torque_nm: 45.0
+    range_deg: [-156, -48]
+
+# Mount poses: fill from Unitree's Go2 description in Plan 3. Never guess.
+sensor_mounts:
+  lidar_l1:
+    parent_body: base_link
+    pos: null
+    quat: null
+  depth_d435i:
+    parent_body: base_link
+    pos: null
+    quat: null
+  front_rgb:
+    parent_body: base_link
+    pos: null
+    quat: null
+
+# LiDAR-only ablation, as on a Go2 X.
+variants:
+  go2_x:
+    disable_sensors: [depth_d435i, foot_force]

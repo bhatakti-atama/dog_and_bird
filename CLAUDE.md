@@ -55,7 +55,7 @@ These are anti-goals in the design. Violating them invalidates the results.
   - **The Bird's own pose** is ground truth with drift noise already added, published on `/bird/odom`.
   - **Oracle mode** (`mode:=oracle`), for development only: just the `oracle_*` stand-in nodes may read ground truth, their output is labelled ORACLE everywhere, and evaluation and the showcase video must run in real mode.
 - **No hardcoded terrain.** Gap geometry, take-off points, and landing targets must be measured by the robots, never authored. Only the target coordinate and the candidate route waypoints are authored.
-- **Actuator realism.** The Go2 model's limits must match the real robot: hip and thigh 23.5 N·m, knee 45 N·m, and the official joint ranges. Use Unitree's own model, not MuJoCo Menagerie's.
+- **Actuator realism.** The Go2 model's limits must match the real robot: hip and thigh 23.5 N·m, knee 45 N·m, and the joint ranges from Unitree's go2_description URDF (front and rear thighs differ; the spec-sheet ranges use another convention). All in `config/robots/go2_edu.yaml`. Use Unitree's own model, not MuJoCo Menagerie's.
 - **The visibility rule.** From the take-off pose, the Dog's sensors may see the near edge but must not be able to measure the landing. Generated worlds that fail the automatic check are rejected.
 - **Test existing models first, then train.** At each stage, test the off-the-shelf candidate against written pass criteria before training or building our own (spec `14-delivery-stages.md`, "Test existing models first"). A failed test still gets recorded as a baseline.
 - **The design must not depend on EDU-only extras.** It has to work LiDAR-only, as on a Go2 X.

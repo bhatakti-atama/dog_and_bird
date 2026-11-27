@@ -32,7 +32,7 @@ The robot's limits live in one YAML file at the repo root (`config/robots/go2_ed
 - The training environment is **Python 3.11 via uv**, in `training/.venv`. Never install PyTorch, Warp, or mjlab into ROS's system Python, and never install ROS packages into the training environment.
 - Pins, inherited from `unitree_rl_mjlab`, are never upgraded silently: `mjlab==1.6.0`, `mujoco==3.11.0`, `mujoco-warp==3.11.0`, `rsl-rl-lib==5.4.2`, `torch==2.9.1`.
 - **Go2 EDU per-joint torque limits:** hip **23.5 N·m**, thigh **23.5 N·m**, calf **45 N·m**.
-- **Go2 EDU joint ranges:** hip −48° to 48°, thigh −200° to 90°, calf −156° to −48°.
+- **Go2 EDU joint ranges** (Unitree's go2_description URDF; chosen during execution, see the spec's `10-constraints-and-go2.md`): hip −60° to 60°, front thigh −90° to 200°, rear thigh −30° to 260°, calf −156° to −48°.
 - **The simulated Go2 must never be stronger than the real one.** Any model whose limits exceed the config fails loudly.
 - **All gap landings are drop-downs** (landing top lower than the take-off top). Step-ups are a stretch goal, not in this plan.
 - **`parkour_mjlab` gets its own environment** (`training/third_party/parkour_mjlab/.venv`, mjlab 1.2.0, MuJoCo 3.5.0). It never shares the main training environment. The two exchange only plain MJCF scene files and CSV results.
@@ -164,7 +164,8 @@ git commit -m "feat(training): isolated mjlab environment with Unitree Go2 smoke
 - Produces: `config/robots/go2_edu.yaml`, the single source of the robot's limits, also read by the C++ simulator in Plan 3.
 - Produces, in `dogbird_training.robot_config`:
   - `@dataclass(frozen=True) class JointLimits: torque_nm: float; range_deg: tuple[float, float]`
-  - `@dataclass(frozen=True) class RobotConfig: name: str; model_xml: str; mass_kg: float; joints: dict[str, JointLimits]; sensor_mounts: dict[str, dict]`. `joints` keys are `"hip"`, `"thigh"`, and `"calf"`.
+  - `@dataclass(frozen=True) class RobotConfig: name: str; model_xml: str; mass_kg: float; joints: dict[str, JointLimits]; sensor_mounts: dict[str, dict]`. `joints` keys are `"hip"`, `"thigh_front"`, `"thigh_rear"`, and `"calf"`.
+  - `group_for_joint(joint_name: str) -> str | None`, mapping e.g. `"RL_thigh_joint"` to `"thigh_rear"`.
   - `load_robot_config(path: str | Path) -> RobotConfig`. It raises `ValueError` on a missing joint group, a non-positive torque, or an empty range (`low >= high`).
   - `REPO_ROOT: Path` and `DEFAULT_ROBOT_CONFIG: Path` (= `REPO_ROOT / "config/robots/go2_edu.yaml"`).
 
@@ -175,9 +176,12 @@ Fields:
 - `model_xml: training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/go2.xml`
 - `mass_kg: 15.0`
 - `joints`:
-  - hip: `torque_nm: 23.5`, `range_deg: [-48, 48]`
-  - thigh: `torque_nm: 23.5`, `range_deg: [-200, 90]`
+  - hip: `torque_nm: 23.5`, `range_deg: [-60.0002, 60.0002]`
+  - thigh_front: `torque_nm: 23.5`, `range_deg: [-90.0003, 200.0024]`
+  - thigh_rear: `torque_nm: 23.5`, `range_deg: [-30.0001, 260.0026]`
   - calf: `torque_nm: 45.0`, `range_deg: [-156, -48]`
+
+  (URDF radians converted to degrees, rounded outward at 4 decimals. As executed: the spec-sheet ranges first written here failed the range check, and the user chose the URDF. The test code below is the original; see `training/tests/test_robot_config.py` for the executed version, with 5 tests.)
 - `sensor_mounts`: entries for `lidar_l1`, `depth_d435i`, and `front_rgb`, each with `parent_body: base_link`, `pos: null`, and `quat: null`, plus the comment "fill from Unitree's Go2 description in Plan 3. Never guess."
 - `variants: {go2_x: {disable_sensors: [depth_d435i, foot_force]}}`, for the LiDAR-only ablation.
 

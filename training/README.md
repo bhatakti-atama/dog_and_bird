@@ -61,3 +61,29 @@ Measured 2026-11-27 on the RTX 3080 (10 GB):
 
 The training process itself used about 0.95 GB. The checkpoints were written to
 `$DOGBIRD_DATA/logs/rsl_rl/go2_velocity/<timestamp>/model_49.pt`. Both CLI flags worked as written.
+
+## Resolved: Go2 joint ranges (Task 2 stop point, 2026-11-27)
+
+`test_model_joint_ranges_within_config` failed against the spec-sheet ranges first written in
+`config/robots/go2_edu.yaml`. **Decision (user):** use Unitree's go2_description URDF ranges.
+The config now has separate `thigh_front` and `thigh_rear` groups, and the test passes. The
+spec-sheet ranges were:
+
+| Joint | Config (Unitree spec sheet) | `unitree_rl_mjlab` go2.xml | Unitree `go2_description` URDF | Unitree `unitree_mujoco` go2.xml |
+| --- | --- | --- | --- | --- |
+| hip (all) | −48° … 48° | −60° … 60° | −60° … 60° | −60° … 60° |
+| thigh, front | −200° … 90° | −90° … 200° | −90° … 200° | −90° … 200° |
+| thigh, rear | −200° … 90° | −30° … 260° | −30° … 260° | −30° … 260° |
+| calf (all) | −156° … −48° | −156° … −48° | −156° … −48° | −156° … −48° |
+
+Notes:
+- Unitree's three model files agree with each other. Only the spec sheet differs.
+- The thigh spans are all 290°. The front thigh is the spec range mirrored (a sign-convention
+  difference). The rear thigh is offset by a further 60°, which points to a different zero
+  reference per leg in the URDF.
+- The hip difference (±60° against ±48°) is a real widening, not a convention difference.
+- Torques: the URDF lists effort 23.7 / 23.7 / 45.43 N·m. `go2_constants.py` uses 23.5 / 23.5 / 45,
+  which is ≤ the config, and `test_unitree_actuators_do_not_exceed_config` passes.
+
+Sources: https://raw.githubusercontent.com/unitreerobotics/unitree_ros/master/robots/go2_description/urdf/go2_description.urdf,
+https://raw.githubusercontent.com/unitreerobotics/unitree_mujoco/main/unitree_robots/go2/go2.xml

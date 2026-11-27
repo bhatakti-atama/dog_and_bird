@@ -5,6 +5,28 @@
 - **Commit:** `377cbdeda4ec5f49121c7e8d29126d48d13f7293` (`377cbde`, "test(training): measure off-the-shelf Go2 PIE policy on our gap terrain")
 - **Upstream:** parkour_mjlab `0e2cb60` (PIE policy `logs/rsl_rl/go2_pie/policy.onnx`), unitree_rl_mjlab `f954f6e`
 
+## Verification record
+
+This folder is the evidence that the branch works, standing in for CI artifacts until CI/CD
+exists.
+
+| Check | Result |
+| --- | --- |
+| Media rendered at | `377cbde` (Task 6 commit) |
+| Test suite at the branch tip `f511de2` | `cd training && uv run pytest -q`: **28 passed**, 5 warnings (2026-11-27, RTX 3080) |
+| Commits after `377cbde` | the PIE contact rule (CSV re-scored), docs, `.gitignore`. Nothing that changes what the media shows |
+| **Verdict** | **PASS.** Plan 1's demo works: our gap terrain builds, and the PIE baseline was measured on it |
+
+What to look for:
+- **`gap_terrain_rough_w0.80_d0.40.png`:** a flat grey take-off, a gap, then a lower, uneven blue
+  landing. The landing must be below the take-off, never a step up.
+- **`pie_success_w0.30_d0.40.mp4`:** the Go2 crosses the gap and keeps walking, upright, with no
+  body or knee hitting an edge.
+- **`pie_failure_w0.50_d0.15.mp4`:** the Go2 falls into the pit. This is the expected baseline
+  result, and the reason we train our own jump policy.
+- **`pie_gap_sweep.csv`:** no gap of 0.40 m or wider has any success. The best result is 0.30 m
+  at a 0.40 m drop (19 of 20 trials).
+
 ## Files
 
 | File | What it shows |

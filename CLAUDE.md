@@ -80,4 +80,7 @@ These are anti-goals in the design. Violating them invalidates the results.
 - **Hardware:** Ryzen 5 7600, 30 GB RAM, RTX 3080 (10 GB), Pop!_OS 24.04.
 - **GPU:** never run training and the live demo at the same time; they compete for GPU memory.
 - **Large data** (bags, datasets, checkpoints, videos) goes under one data directory, so it can move to the spare `sda2` partition.
-- **Exception: review media is kept in git** (user decision). Each feature's photos and short videos go in `docs/media/<date>_<feature>_<commit>/`, with a README naming the commit they were rendered from and how to regenerate them. Keep them small; `.gitignore` allows `*.mp4` only under `docs/media/`.
+- **Exception: review media is kept in git** (user decision). It stands in for CI artifacts until CI/CD exists. Once CI exists, its artifacts become the proof, and this convention should be revisited.
+  - **Where:** each feature's photos and short videos go in `docs/media/<date>_<feature>_<commit>/`.
+  - **The folder's README is a verification record.** It states the commit the media was rendered from, the full test-suite result at the branch tip (actually run, not assumed), what to look for in each file, and a PASS or FAIL verdict. It also says how to regenerate the files.
+  - **Keep files small.** `.gitignore` allows `*.mp4` only under `docs/media/`.

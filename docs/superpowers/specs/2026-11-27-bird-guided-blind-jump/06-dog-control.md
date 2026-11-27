@@ -15,3 +15,21 @@ Part of the [Bird-Guided Blind Jump design](README.md).
 - **The jump envelope** is the range of gap widths, drop heights, and landing roughness the policy clears with **at least 90% success**. It is *measured* in evaluation, not assumed. The planner reads it from a config file produced by that evaluation. The envelope's edge is the Bird's refusal boundary.
 - Walking to the take-off pose uses a learned Go2 locomotion policy, starting from `unitree_rl_mjlab`'s Go2 velocity-tracking task.
 - **Training stack:** mjlab (MuJoCo Warp + PyTorch) with RSL-RL PPO. The height-grid observation uses mjlab's terrain-height sensor. The visibility ray casting for the training-map synthesis uses its ray-cast sensor. Gap and uneven-landing terrains are a custom generator built on mjlab's box primitives. The policy is exported to ONNX for the C++ runner.
+
+## Off-the-shelf models and code (surveyed 2026-11-27)
+
+**No ready-made policy matches our jump.** Our policy reads a two-robot fused height map plus a landing target, and makes a *standing* jump. Every released parkour policy found reads the robot's own depth camera or privileged height scans, and jumps with a run-up. So the jump policy is trained by us. These resources cut the work:
+
+| Resource | What it offers | License | How we use it |
+| --- | --- | --- | --- |
+| [`unitree_rl_mjlab`](https://github.com/unitreerobotics/unitree_rl_mjlab) | Official Go2 model, walking task, C++ deploy code. **No pretrained weights shipped** | per repo | Base for the walking policy, trained by us (hours on the 3080) |
+| [`parkour_mjlab`](https://github.com/yhx1203/parkour_mjlab) | **mjlab-based** Go2 parkour (PIE) with **released Go2 checkpoint and ONNX** (`logs/rsl_rl/go2_pie/`). Same Go2 torque limits as ours (23.5 / 23.5 / 45 N·m). Uses a front depth camera plus height scan, on step and climb terrain | Apache-2.0 | **Main reference:** project structure, perceptive-task setup, ONNX export, and sim-to-sim scripts in our exact framework. Its Go2 policy is a comparison baseline. It isn't reusable as our policy, because its inputs differ |
+| [`Isaaclab_Parkour`](https://github.com/CAI23sbP/Isaaclab_Parkour) | Extreme Parkour reproduced for the Go2 in Isaac Lab, with a downloadable teacher policy that reads height samples, on gap terrain | **GPL-3.0** | Design reference only (gap terrain, jump rewards, curriculum). Don't copy code, because of GPL. Its weights don't transfer, being trained in different physics |
+| [`go2_jump`](https://github.com/qiwanggoing/go2_jump) | A Go2 jumping policy in Isaac Gym, tested in MuJoCo | none stated | Reference only: no license means no reuse |
+| SF-TIM, MARG (papers) | Height-map-based jumping and gap crossing (MARG on Go1/Go2) | no code found | Reward and observation ideas |
+
+**Other models in the system need no training:**
+- AprilTag detection, depth-to-points, and `elevation_mapping_cupy` are classical, not learned.
+- The Bird's flight is a cascaded PID controller.
+
+**Warm start.** The jump policy may start from our trained walking policy's weights where the inputs overlap (proprioception). That saves training time. The builder decides.

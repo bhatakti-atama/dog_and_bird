@@ -1,0 +1,48 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Current state
+
+The design is approved, but no code exists yet: there is no workspace, and no build, lint, or test tooling. Once packages exist, add the real build, test, and single-test commands here.
+
+**The design is the source of truth:** [docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/](docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/README.md). It is split into topic files with an index. [dog_and_bird_project_plan.md](dog_and_bird_project_plan.md) is the original plan. The design supersedes its Gazebo stack and its open decisions.
+
+## What the project is
+
+A simulated Unitree Go2 EDU ("Dog") and a low-flying Skydio X2 drone ("Bird") travel to a GPS-style target coordinate.
+- **The jump:** on the way, the Dog makes standing jumps across gaps onto uneven, drop-down landings its own sensors cannot see. A learned jump policy reads a height map fused from both robots: the Dog's LiDAR and depth camera cover the near edge, and the Bird's cameras cover the far side.
+- **Refusal:** the Bird refuses gaps outside the Dog's measured jump envelope and switches between authored candidate routes.
+
+## Stack
+
+| Area | Choice |
+| --- | --- |
+| Simulation | MuJoCo, for both robots and the world. Gazebo is installed but not used |
+| Training | mjlab (MuJoCo Warp + PyTorch, RSL-RL), starting from Unitree's `unitree_rl_mjlab`. It runs in its **own Python 3.11 environment (uv), outside ROS**. Its only link to ROS is the exported ONNX policy |
+| Middleware | ROS 2 Jazzy, native, no Docker |
+| C++ | The simulator node (physics, rendering, and the ONNX policy runner *inside* the node), perception, and fusion |
+| Python | Planner, mission logic, `dog_commander`, Bird flight behaviour, launch, and evaluation |
+| Fusion | `elevation_mapping_cupy` first, with a custom `grid_map` node as fallback; `robot_localization` for the Dog pose; `apriltag_ros` on the Bird's camera |
+| Messages | Standard types wherever possible (`grid_map_msgs/GridMap`, `nav_msgs/Odometry`, `nav_msgs/Path`, `sensor_msgs/*`). The only custom types are the `Jump` action and the `RouteDecision` message, in `dog_bird_interfaces` |
+
+## Rules that are easy to break
+
+These are anti-goals in the design. Violating them invalidates the results.
+- **No ground truth at run time.** True poses and terrain go only under `/ground_truth/...`, for evaluation. No runtime node subscribes to it. The only exception is the Bird's own pose, published on `/bird/odom` with drift noise already added. The Dog's pose comes only from the fusion filter.
+- **No hardcoded terrain.** Gap geometry, take-off points, and landing targets must be measured by the robots, never authored. Only the target coordinate and the candidate route waypoints are authored.
+- **Actuator realism.** The Go2 model's limits must match the real robot: hip and thigh 23.5 N·m, knee 45 N·m, and the official joint ranges. Use Unitree's own model, not MuJoCo Menagerie's.
+- **The visibility rule.** From the take-off pose, the Dog's sensors may see the near edge but must not be able to measure the landing. Generated worlds that fail the automatic check are rejected.
+- **The design must not depend on EDU-only extras.** It has to work LiDAR-only, as on a Go2 X.
+
+## Conventions
+
+- **Namespaces and frames:** namespace topics under `/dog/...` and `/bird/...`, and prefix TF frames (`dog/base_link`, `bird/base_link`).
+- **Sim time:** `use_sim_time: true` everywhere, with `/clock` from the simulator node.
+- **C++ nodes** are written as `rclcpp_components` but run as separate processes. Compose them into one container only if measurements justify it.
+
+## Machine
+
+- **Hardware:** Ryzen 5 7600, 30 GB RAM, RTX 3080 (10 GB), Pop!_OS 24.04.
+- **GPU:** never run training and the live demo at the same time; they compete for GPU memory.
+- **Large data** (bags, datasets, checkpoints, videos) goes under one data directory, so it can move to the spare `sda2` partition.

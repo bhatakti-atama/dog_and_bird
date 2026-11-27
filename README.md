@@ -58,6 +58,7 @@ The work is built in stages that **each end in something you can show**, with th
 - **[Delivery stages](docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/14-delivery-stages.md):** the build order, oracle stand-ins, and risk reduction.
 - **[Design](docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/README.md):** the full approved design, split into topic files. It covers the decisions and the alternatives rejected, the sensors checked against the real robots, related work, and hardware.
 - **[Plan 1](docs/superpowers/plans/2026-11-27-plan-1-training-foundations.md):** the first implementation plan.
+- **[Plan 1 lessons](docs/lessons/2026-11-27-plan-1-training-foundations.md):** what Plan 1 taught us, the problems we hit, and what to think about next.
 
 ## Requirements
 

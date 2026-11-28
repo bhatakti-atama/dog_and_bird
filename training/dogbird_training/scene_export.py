@@ -1,0 +1,47 @@
+"""Export standalone gap-terrain MJCF scenes (no robot) for tools in other environments.
+
+parkour_mjlab runs on mjlab 1.2.0 / MuJoCo 3.5.0 in its own environment; it only reads
+these plain MJCF files, so the two environments never share packages.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+
+import mujoco
+import numpy as np
+
+from dogbird_training.terrains import GapDropTerrainCfg
+
+SWEEP_GAP_WIDTHS = tuple(round(0.10 * i, 2) for i in range(1, 9))  # 0.10 ... 0.80 m
+SWEEP_DROPS = (0.05, 0.15, 0.25, 0.40)
+
+
+def export_gap_scene(gap_width: float, drop: float, roughness: float, seed: int, path: Path) -> Path:
+    """Write one GapDropTerrainCfg patch with fixed values, in a body named 'terrain'."""
+    cfg = replace(
+        GapDropTerrainCfg(),
+        gap_width_range=(gap_width, gap_width),
+        drop_range=(drop, drop),
+        roughness_range=(roughness, roughness),
+    )
+    spec = mujoco.MjSpec()
+    spec.modelname = f"gap_w{gap_width:.2f}_d{drop:.2f}"
+    spec.worldbody.add_body(name="terrain")
+    cfg.function(0.0, spec, np.random.default_rng(seed))
+    spec.worldbody.add_light(pos=[cfg.size[0] / 2, cfg.size[1] / 2, 6.0], dir=[0, 0, -1])
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(spec.to_xml())
+    return path
+
+
+def export_sweep(out_dir: Path) -> list[Path]:
+    """The baseline grid: 8 gap widths x 4 drops, roughness 0. Named gap_w{w:.2f}_d{d:.2f}.xml."""
+    out_dir = Path(out_dir)
+    return [
+        export_gap_scene(w, d, 0.0, seed=0, path=out_dir / f"gap_w{w:.2f}_d{d:.2f}.xml")
+        for w in SWEEP_GAP_WIDTHS
+        for d in SWEEP_DROPS
+    ]

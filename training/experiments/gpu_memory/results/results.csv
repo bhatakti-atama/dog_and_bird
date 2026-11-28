@@ -1,0 +1,18 @@
+task,num_envs,ngeom,broadphase,nconmax_per_world,njmax,contact_sensor_maxmatch,outcome,peak_card_mib,baseline_mib,delta_mib,iterations,mean_iter_s
+DogBird-GO2-Mem-cell10_rows6,512,11068,SAP_SEGMENTED,48,1500,500,error rc=-2,3585,1737,1848,0,
+DogBird-GO2-Mem-cell20_rows6,512,2848,NXN,48,1500,500,ok,4626,1700,2926,20,0.469
+DogBird-GO2-Mem-cell20_rows6,1024,2848,NXN,48,1500,500,ok,7049,1706,5343,20,0.649
+DogBird-GO2-Mem-cell20_rows6,2048,2848,NXN,48,1500,500,oom,9604,1744,7860,0,
+DogBird-GO2-Mem-cell40_rows6,512,778,NXN,48,1500,500,ok,4111,1544,2567,20,0.414
+DogBird-GO2-Mem-cell40_rows6,1024,778,NXN,48,1500,500,ok,5964,1588,4376,20,0.498
+DogBird-GO2-Mem-cell40_rows6,2048,778,NXN,48,1500,500,oom,9795,1631,8164,1,1.93
+DogBird-GO2-Mem-flatland_rows6,512,74,NXN,48,1500,500,ok,3972,1668,2304,20,0.379
+DogBird-GO2-Mem-flatland_rows6,1024,74,NXN,48,1500,500,ok,5852,1641,4211,20,0.464
+DogBird-GO2-Mem-flatland_rows6,2048,74,NXN,48,1500,500,ok,9378,1648,7730,20,0.585
+DogBird-GO2-Mem-flatland_rows6,4096,74,NXN,48,1500,500,oom,2857,1605,1252,0,
+DogBird-GO2-Mem-cell10_rows3,512,5542,NXN,48,1500,500,ok,5093,1588,3505,20,0.545
+DogBird-GO2-Mem-cell10_rows3,1024,5542,NXN,48,1500,500,ok,7801,1579,6222,20,0.798
+DogBird-GO2-Mem-cell10_rows3,2048,5542,NXN,48,1500,500,oom,9756,1540,8216,0,
+DogBird-GO2-Mem-cell10_rows6_maxmatch64,512,11068,SAP_SEGMENTED,48,1500,64,ok,6738,1550,5188,20,0.549
+DogBird-GO2-Mem-cell10_rows6_maxmatch64,1024,11068,SAP_SEGMENTED,48,1500,64,oom,9751,1542,8209,0,
+Unitree-GO2-Rough,512,610,NXN,128,1500,500,error rc=1,6623,1541,5082,0,

@@ -4,13 +4,22 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-The design is approved, but no code exists yet: there is no workspace, and no build, lint, or test tooling. Once packages exist, add the real build, test, and single-test commands here.
+Plan 1 (training foundations) is implemented in `training/`, a uv project in Python 3.11, outside ROS. There is no ROS workspace yet. Setup and measured results are in [training/README.md](training/README.md).
+
+```bash
+cd training && uv sync                     # create or update training/.venv
+uv run pytest -v                           # full suite (30 tests; 6 need the RTX 3080)
+uv run pytest -v -m "not gpu"              # skip tests that need the GPU
+uv run pytest tests/test_terrains.py::test_same_seed_same_terrain -v   # single test
+```
+
+`parkour_mjlab` (the PIE baseline) has its own environment, `training/third_party/parkour_mjlab/.venv`. Run its scripts with `MUJOCO_GL=egl`.
 
 **The design is the source of truth:** [docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/](docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/README.md). It is split into topic files with an index. [README.md](README.md) holds the project summary and progress table. Update it as plans complete.
 
-## Status and next steps (as of 2026-11-27)
+## Status and next steps (as of 2026-11-28)
 
-- **Design:** approved and committed on branch `design/bird-guided-blind-jump`. `main` has no commits yet. The original Gazebo-based project plan was replaced by README.md; the design records why it was superseded.
+- **Design:** approved and committed on branch `design/bird-guided-blind-jump`. `main` was created from the design branch's tip, and feature branches merge into `main`. The original Gazebo-based project plan was replaced by README.md; the design records why it was superseded.
 - **The build is split into seven plans across six demoable stages,** riskiest first. See the spec's [14-delivery-stages.md](docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/14-delivery-stages.md):
   - Stage 0, jump first: Plan 1 (training foundations), Plan 2 (jump experiment)
   - Stage 1, both robots wired up in oracle mode: Plan 3 (simulator node, ROS, Bird flight)
@@ -20,12 +29,13 @@ The design is approved, but no code exists yet: there is no workspace, and no bu
   - Stage 5, proof: Plan 7 (evaluation and video)
 
   Every stage must end with a working demo before the next one starts.
-- **Only Plan 1 is written:** [docs/superpowers/plans/2026-11-27-plan-1-training-foundations.md](docs/superpowers/plans/2026-11-27-plan-1-training-foundations.md). It has **not been executed**. The user deliberately paused before execution and will say when to start.
-- **Execution mode chosen: native.** One agent implements the plan inline, using the `superpowers:executing-plans` skill, followed by one whole-branch review. Don't start without the user's go-ahead.
-- **Plan 1 needs the user for:**
-  - installing `uv` (not yet installed), and `sudo apt` for the packages its Task 1 lists;
-  - two planned stop points: model joint ranges wider than the official spec, or Warp and CPU MuJoCo disagreeing by more than 2 cm. Never loosen limits or tolerances to get past them.
-- **Plans 2–7** are written one at a time with the `superpowers:writing-plans` skill, from the design and from what earlier plans actually produced, such as the measured `num_envs` and the GPU memory recorded in `training/README.md`.
+- **Plan 1 is done** ([plan](docs/superpowers/plans/2026-11-27-plan-1-training-foundations.md)). It was built on branch `plan-1/training-foundations`, executed natively (`superpowers:executing-plans`), given a whole-branch review, and merged into `main`. Its results feed Plan 2:
+  - `num_envs = 1024` on the gap terrain with **20 cm landing cells** (7.0 GB peak). The plan's 10 cm cells fitted only 512 and crashed MuJoCo Warp's ray-cast sensor intermittently; see `training/experiments/`;
+  - PIE baseline: at most a 0.30 m gap, at a 0.40 m drop. Plan 2 must score with the same `is_failure_contact_geom` rule;
+  - open items are listed in `training/README.md`;
+  - **read [docs/lessons/2026-11-27-plan-1-training-foundations.md](docs/lessons/2026-11-27-plan-1-training-foundations.md) before writing Plan 2**: what we learned, the problems we hit, what to do, and the open questions.
+- **Stop points for the user:** model joint ranges wider than the config, or Warp and CPU MuJoCo disagreeing by more than 2 cm. Never loosen limits or tolerances to get past them.
+- **Plan 2 is next, not yet written. Plans 2–7** are written one at a time with the `superpowers:writing-plans` skill, from the design and from what earlier plans actually produced, such as the measured `num_envs` and the GPU memory recorded in `training/README.md`.
 - **After Plan 2:** decide, from its measured jump envelope, whether the Go2 is enough, whether to shrink the scene, or whether to evaluate the As2. Do this before Stage 1.
 - **Renting cloud GPUs** for training is deferred. The user will decide later. Assume the local RTX 3080.
 - **Installed but unused:** Gazebo Harmonic (OSRF `gz-harmonic` package). `ros-jazzy-ros-gz` is not installed and isn't needed.
@@ -55,7 +65,7 @@ These are anti-goals in the design. Violating them invalidates the results.
   - **The Bird's own pose** is ground truth with drift noise already added, published on `/bird/odom`.
   - **Oracle mode** (`mode:=oracle`), for development only: just the `oracle_*` stand-in nodes may read ground truth, their output is labelled ORACLE everywhere, and evaluation and the showcase video must run in real mode.
 - **No hardcoded terrain.** Gap geometry, take-off points, and landing targets must be measured by the robots, never authored. Only the target coordinate and the candidate route waypoints are authored.
-- **Actuator realism.** The Go2 model's limits must match the real robot: hip and thigh 23.5 N·m, knee 45 N·m, and the official joint ranges. Use Unitree's own model, not MuJoCo Menagerie's.
+- **Actuator realism.** The Go2 model's limits must match the real robot: hip and thigh 23.5 N·m, knee 45 N·m, and the joint ranges from Unitree's go2_description URDF (front and rear thighs differ; the spec-sheet ranges use another convention). All in `config/robots/go2_edu.yaml`. Use Unitree's own model, not MuJoCo Menagerie's.
 - **The visibility rule.** From the take-off pose, the Dog's sensors may see the near edge but must not be able to measure the landing. Generated worlds that fail the automatic check are rejected.
 - **Test existing models first, then train.** At each stage, test the off-the-shelf candidate against written pass criteria before training or building our own (spec `14-delivery-stages.md`, "Test existing models first"). A failed test still gets recorded as a baseline.
 - **The design must not depend on EDU-only extras.** It has to work LiDAR-only, as on a Go2 X.
@@ -71,3 +81,7 @@ These are anti-goals in the design. Violating them invalidates the results.
 - **Hardware:** Ryzen 5 7600, 30 GB RAM, RTX 3080 (10 GB), Pop!_OS 24.04.
 - **GPU:** never run training and the live demo at the same time; they compete for GPU memory.
 - **Large data** (bags, datasets, checkpoints, videos) goes under one data directory, so it can move to the spare `sda2` partition.
+- **Exception: review media is kept in git** (user decision). It stands in for CI artifacts until CI/CD exists. Once CI exists, its artifacts become the proof, and this convention should be revisited.
+  - **Where:** each feature's photos and short videos go in `docs/media/<date>_<feature>_<commit>/`.
+  - **The folder's README is a verification record.** It states the commit the media was rendered from, the full test-suite result at the branch tip (actually run, not assumed), what to look for in each file, and a PASS or FAIL verdict. It also says how to regenerate the files.
+  - **Keep files small.** `.gitignore` allows `*.mp4` only under `docs/media/`.

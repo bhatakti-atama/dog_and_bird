@@ -1,0 +1,5 @@
+task,num_envs,repeat,ngeom,broadphase,nconmax_per_world,njmax,contact_sensor_maxmatch,outcome,peak_card_mib,baseline_mib,delta_mib,iterations,mean_iter_s
+DogBird-GO2-Mem-cell10_rows6,512,0,11068,SAP_SEGMENTED,48,1500,500,ok,6731,1557,5174,20,0.566
+DogBird-GO2-Mem-cell10_rows6,512,1,11068,SAP_SEGMENTED,48,1500,500,ok,6720,1525,5195,20,0.569
+DogBird-GO2-Mem-cell10_rows6,512,2,11068,SAP_SEGMENTED,48,1500,500,ok,6719,1536,5183,20,0.566
+DogBird-GO2-Mem-cell10_rows6,1024,0,11068,SAP_SEGMENTED,48,1500,500,oom,9741,1525,8216,0,

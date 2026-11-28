@@ -1,0 +1,82 @@
+"""Check that MuJoCo Warp (training) and CPU MuJoCo (the demo) land the Go2 the same way.
+
+The robot is built through mjlab's Entity, so it carries the same actuators, collision
+settings, and default pose as in training. Both backends apply the gap task's MujocoCfg
+to the compiled model, exactly as mjlab's Simulation does.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Literal
+
+import mujoco
+import numpy as np
+
+from dogbird_training.terrains import GapDropTerrainCfg
+
+DROP_HEIGHT = 0.3
+"""Height of the Go2's default standing pose above the nominal landing top, in metres."""
+
+
+def _lerp(lo_hi: tuple[float, float], t: float) -> float:
+    return lo_hi[0] + t * (lo_hi[1] - lo_hi[0])
+
+
+def scene_with_landing(seed: int, difficulty: float) -> str:
+    """MJCF XML of the Go2 plus one GapDropTerrainCfg patch, robot above the landing."""
+    from mjlab.entity.entity import Entity
+    from src.assets.robots.unitree_go2.go2_constants import get_go2_robot_cfg
+
+    spec = Entity(get_go2_robot_cfg()).spec
+    # Absolute mesh path, so the XML string compiles from anywhere.
+    spec.meshdir = os.path.join(spec.modelfiledir, spec.meshdir)
+
+    terrain_cfg = GapDropTerrainCfg()
+    spec.worldbody.add_body(name="terrain")
+    terrain_cfg.function(difficulty, spec, np.random.default_rng(seed))
+
+    size_x, size_y = terrain_cfg.size
+    x_land = terrain_cfg.takeoff_length + _lerp(terrain_cfg.gap_width_range, difficulty)
+    drop = _lerp(terrain_cfg.drop_range, difficulty)
+    key = spec.keys[0]
+    qpos = np.array(key.qpos, dtype=float)
+    stand_z = qpos[2]  # the default pose's base height above flat ground
+    qpos[:3] = [(x_land + size_x) / 2, size_y / 2, -drop + stand_z + DROP_HEIGHT]
+    key.qpos = qpos
+    return spec.to_xml()
+
+
+def _model_and_initial_data(model_xml_string: str) -> tuple[mujoco.MjModel, mujoco.MjData]:
+    from dogbird_training.tasks.gap_smoke import gap_smoke_env_cfg
+
+    m = mujoco.MjModel.from_xml_string(model_xml_string)
+    gap_smoke_env_cfg().sim.mujoco.apply(m)  # training's timestep, solver, and flags
+    d = mujoco.MjData(m)
+    mujoco.mj_resetDataKeyframe(m, d, 0)
+    # Hold every joint at the default pose: position-actuator targets = keyframe qpos.
+    for i in range(m.nu):
+        joint = m.actuator_trnid[i, 0]
+        d.ctrl[i] = d.qpos[m.jnt_qposadr[joint]]
+    mujoco.mj_forward(m, d)
+    return m, d
+
+
+def drop_settle(
+    model_xml_string: str, backend: Literal["cpu", "warp"], steps: int
+) -> np.ndarray:
+    """Drop the Go2 onto the landing, hold the default pose, return the final base position."""
+    m, d = _model_and_initial_data(model_xml_string)
+    if backend == "cpu":
+        for _ in range(steps):
+            mujoco.mj_step(m, d)
+        return d.qpos[:3].copy()
+    if backend == "warp":
+        import mujoco_warp as mjw
+
+        wm = mjw.put_model(m)
+        wd = mjw.put_data(m, d, nworld=1)
+        for _ in range(steps):
+            mjw.step(wm, wd)
+        return wd.qpos.numpy()[0, :3].copy()
+    raise ValueError(f"unknown backend {backend!r}")

@@ -1,0 +1,8 @@
+[submodule "training/third_party/unitree_rl_mjlab"]
+	path = training/third_party/unitree_rl_mjlab
+	url = https://github.com/unitreerobotics/unitree_rl_mjlab.git
+	ignore = untracked
+[submodule "training/third_party/parkour_mjlab"]
+	path = training/third_party/parkour_mjlab
+	url = https://github.com/yhx1203/parkour_mjlab.git
+	ignore = untracked

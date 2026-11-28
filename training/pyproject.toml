@@ -1,0 +1,24 @@
+[project]
+name = "dogbird-training"
+version = "0.1.0"
+description = "Dog & Bird training: robot config, gap terrain, and mjlab tasks for the Go2."
+requires-python = "==3.11.*"
+dependencies = [
+  "pyyaml",
+  "pytest",
+  "unitree-rl-mjlab",
+]
+
+[tool.uv.sources]
+unitree-rl-mjlab = { path = "third_party/unitree_rl_mjlab", editable = true }
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["dogbird_training", "dogbird_training.*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["gpu: needs a CUDA GPU"]

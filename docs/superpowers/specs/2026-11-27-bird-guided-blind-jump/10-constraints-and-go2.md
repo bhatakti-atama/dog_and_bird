@@ -13,7 +13,7 @@ Part of the [Bird-Guided Blind Jump design](README.md).
   - **Body:** about 15 kg with battery. 70 × 31 × 40 cm standing, 76 × 31 × 20 cm crouching.
   - **Power:** 28–33.6 V, about 3000 W maximum working power.
   - **Joint torque:** the official table gives about 45 N·m for the largest joint motor only. Unitree's own MuJoCo training config ([unitree_rl_mjlab](https://github.com/unitreerobotics/unitree_rl_mjlab)) sets **hip and thigh 23.5 N·m, calf (knee) 45 N·m**. Use these per-joint values.
-  - **Joint range of motion:** body (hip) −48° to 48°, thigh −200° to 90°, shank (knee) −156° to −48°.
+  - **Joint range of motion:** use Unitree's own [go2_description URDF](https://github.com/unitreerobotics/unitree_ros/tree/master/robots/go2_description) (which `unitree_mujoco` and `unitree_rl_mjlab` match): hip −60° to 60°, front thigh −90° to 200°, rear thigh −30° to 260°, calf (knee) −156° to −48°. The spec table's ranges (hip −48° to 48°, thigh −200° to 90°) use a different convention and disagree with every Unitree model file. The URDF was chosen on 2026-11-27, when Plan 1's range check found the mismatch.
   - **Stock-controller limits:** maximum climb or drop height about 16 cm, and maximum slope 40°. These are for Unitree's built-in walking controller, not learned parkour. Learned policies far exceed them (see below).
   - **Speed:** 0–3.7 m/s normally, up to about 5 m/s maximum.
   - **LiDAR:** the L1, at the front of the head, covers 360° × 90°, with a 0.05 m minimum range. Take the exact mount pose from Unitree's model ([Sensors](13-sensors.md)).

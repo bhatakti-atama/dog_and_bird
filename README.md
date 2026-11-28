@@ -42,7 +42,7 @@ The work is built in stages that **each end in something you can show**, with th
 | Stage | Plans | Demo at the end | Status |
 | --- | --- | --- | --- |
 | Design | | | ✅ Approved (2026-11-27) |
-| 0. Jump first | 1. Training foundations · 2. Jump experiment | Go2 standing jumps onto lower platforms with real joint limits; first measured jump range | 📝 Plan 1 written, not started |
+| 0. Jump first | 1. Training foundations · 2. Jump experiment | Go2 standing jumps onto lower platforms with real joint limits; first measured jump range | ✅ Plan 1 done (training environment, gap terrain, PIE baseline); Plan 2 next |
 | 1. Both robots, wired up | 3. Simulator node, ROS, Bird companion flight | Bird follows the Dog; Dog walks and jumps using oracle map and pose; RViz | ⏳ |
 | 2. Real eyes | 4. Perception and fusion | Map built live from both robots, coloured by source; jump on the real map | ⏳ |
 | 3. Rough landings | 5. Full jump policy | Jumps onto rubble the Dog never saw | ⏳ |
@@ -58,6 +58,7 @@ The work is built in stages that **each end in something you can show**, with th
 - **[Delivery stages](docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/14-delivery-stages.md):** the build order, oracle stand-ins, and risk reduction.
 - **[Design](docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/README.md):** the full approved design, split into topic files. It covers the decisions and the alternatives rejected, the sensors checked against the real robots, related work, and hardware.
 - **[Plan 1](docs/superpowers/plans/2026-11-27-plan-1-training-foundations.md):** the first implementation plan.
+- **[Plan 1 lessons](docs/lessons/2026-11-27-plan-1-training-foundations.md):** what Plan 1 taught us, the problems we hit, and what to think about next.
 
 ## Requirements
 
@@ -65,4 +66,4 @@ The work is built in stages that **each end in something you can show**, with th
 - An NVIDIA GPU. Developed on an RTX 3080 (10 GB).
 - Training runs in its own Python 3.11 environment (uv), kept separate from ROS.
 
-Setup and run instructions will be added as each plan is completed.
+Training setup, test commands, and measured results: [training/README.md](training/README.md). Run instructions for the full stack will be added as later plans complete.

@@ -30,7 +30,7 @@ uv run pytest tests/test_terrains.py::test_same_seed_same_terrain -v   # single 
 
   Every stage must end with a working demo before the next one starts.
 - **Plan 1 is executed** ([plan](docs/superpowers/plans/2026-11-27-plan-1-training-foundations.md)) on branch `plan-1/training-foundations`, which branches from the design branch. It was executed natively (`superpowers:executing-plans`) and has had a whole-branch review. Its results feed Plan 2:
-  - `num_envs = 512` on the gap terrain (6.8 GB peak; 1024 and above run out of GPU memory);
+  - `num_envs = 1024` on the gap terrain with **20 cm landing cells** (7.0 GB peak). The plan's 10 cm cells fitted only 512 and crashed MuJoCo Warp's ray-cast sensor intermittently; see `training/experiments/`;
   - PIE baseline: at most a 0.30 m gap, at a 0.40 m drop. Plan 2 must score with the same `is_failure_contact_geom` rule;
   - open items are listed in `training/README.md`;
   - **read [docs/lessons/2026-11-27-plan-1-training-foundations.md](docs/lessons/2026-11-27-plan-1-training-foundations.md) before writing Plan 2**: what we learned, the problems we hit, what to do, and the open questions.

@@ -66,10 +66,16 @@ The training process itself used about 0.95 GB. The checkpoints were written to
 
 ```bash
 cd training/third_party/unitree_rl_mjlab
-uv run --project ../.. python -c "import dogbird_training.tasks, runpy, sys; sys.argv=['train.py','DogBird-GO2-GapSmoke','--env.scene.num-envs=512','--agent.max-iterations=100']; runpy.run_path('scripts/train.py', run_name='__main__')"
+uv run --project ../.. python -c "import dogbird_training.tasks, runpy, sys; sys.argv=['train.py','DogBird-GO2-GapSmoke','--env.scene.num-envs=1024','--agent.max-iterations=100']; runpy.run_path('scripts/train.py', run_name='__main__')"
 ```
 
-Measured 2026-11-27 on the RTX 3080 (10 GB), desktop baseline about 1.6 GB:
+**Current default (2026-11-28): 20 cm landing cells, `num_envs = 1024`.** Measured: 100
+iterations, 6.8 GB peak for the whole card, 0.65 s per iteration, no crash. The switch from
+10 cm cells, and the measurements behind it, are in
+[experiments/gpu_memory/README.md](experiments/gpu_memory/README.md).
+
+The first measurement, on the original 10 cm cells (2026-11-27), with a desktop baseline of
+about 1.6 GB:
 
 | num_envs | Result | Peak GPU memory (whole card) | Mean iteration time |
 | --- | --- | --- | --- |
@@ -77,12 +83,12 @@ Measured 2026-11-27 on the RTX 3080 (10 GB), desktop baseline about 1.6 GB:
 | 1024 | Warp CUDA out of memory (CUDA graph creation) | 9764 MiB at failure | – |
 | **512** | **100 iterations completed** | **6779 MiB** | **0.605 s** |
 
-**Default for later plans: `num_envs = 512` on this terrain.** That is 4× fewer environments
-than the flat task (2048 at 2.5 GB). Unverified hypothesis: the terrain's geom count. The
-landing is a grid of 10 cm boxes, about 1,700 per sub-terrain and about 10,000 across the 6
-rows, and Warp sizes its collision buffers by geoms and environments. Plan 2 should measure
-this before training at scale. Options: coarser cells, fewer rows, a heightfield landing,
-or tuning Warp's contact buffer sizes.
+That was 4× fewer environments than the flat task (2048 at 2.5 GB). The follow-up experiment
+found two causes:
+- **The terrain's geom count:** 10 cm cells gave 11,068 geoms, against 2,848 with 20 cm cells.
+- **The rough-terrain task setup itself:** even a flat landing caps at 2048 envs.
+
+The 10 cm terrain also crashed intermittently; see the open items.
 
 Warning seen in the GPU tests (MuJoCo Warp): "MULTICCD is enabled, but the scene contains CCD
 pairs without multicontact support: [('CYLINDER', 'BOX')]. At most 1 contact will be generated
@@ -99,13 +105,17 @@ default pose for 1000 steps, and compares the settled base position in both back
 robot is built with mjlab's `Entity` (training's actuators, collisions and default pose), and
 the model gets the gap task's `MujocoCfg`: 5 ms timestep, implicitfast, Newton, pyramidal cone.
 
-Measured 2026-11-27 (tolerance 2 cm):
+Measured with a 2 cm tolerance:
 
-| Seed | Difficulty | Settled base z | CPU–Warp distance |
+| Seed | Difficulty | 10 cm cells (2026-11-27): base z, CPU–Warp distance | 20 cm cells (2026-11-28): base z, CPU–Warp distance |
 | --- | --- | --- | --- |
-| 0 | 0.0 | 0.178 m | 0.005 cm |
-| 1 | 0.5 | 0.002 m | 0.016 cm |
-| 2 | 1.0 | −0.144 m | 0.003 cm |
+| 0 | 0.0 | 0.178 m, 0.005 cm | 0.178 m, 0.001 cm |
+| 1 | 0.5 | 0.002 m, 0.016 cm | 0.010 m, 0.107 cm |
+| 2 | 1.0 | −0.144 m, 0.003 cm | −0.244 m, 0.189 cm |
+
+On 20 cm cells the two engines differ by up to about 0.2 cm, against 0.02 cm before. That is
+still 10× inside the tolerance. A likely reason, not verified: on coarser cells the feet rest on
+fewer, larger boxes, so the final pose depends more on exactly which cell edges they touch.
 
 ## Off-the-shelf baseline: parkour_mjlab Go2 PIE on our gaps (Task 6)
 
@@ -179,11 +189,20 @@ evidence that we need to train our own jump policy (Plan 2).
   6 rows sit end to end along x. Each landing runs into the next row's take-off face, a step up
   of up to 0.4 m. Set `border_width` and design the layout before training jumps.
 
-- **Intermittent Warp crash:** one full `pytest` run (in 7 so far) died in
-  `test_terrain_scan_sees_gap` with "Warp CUDA error 700: an illegal memory access" (in
-  `release_now`). The test passed when re-run alone (twice) and in the next full suite. The
-  cause is unknown. Watch for it in Plan 2's long training runs, which may need checkpoint and
-  resume.
+- **Intermittent Warp crash, worked around:** on 10 cm cells, about 1 run in 4 died with "Warp
+  CUDA error 700: an illegal memory access", inside the ray-cast sensor's BVH code (`_ray_bvh`,
+  or the mesh BVH build). It is not caused by graphs or cuBQL, nor by the known Warp BVH stack
+  bugs. On 20 cm cells: 0 crashes in 13 runs. The exact bug is unknown. Diagnosis, reproducer
+  and a draft upstream report are in [experiments/warp_crash/](experiments/warp_crash/README.md).
+  Plan 2's long training runs should still save checkpoints and be able to resume.
+- **Ray probes at cell seams:** a ray straight down an exact seam or corner between landing
+  boxes can slip through the floating-point crack and report the pit. Two tests probed exact
+  seams after the switch to 20 cm cells, and now probe cell middles. The training height scan
+  could rarely hit a seam too. If that ever matters (for the visibility check, say), make
+  neighbouring boxes overlap by about 1e-6 m.
+- **Constraint reservation (`njmax = 1500`) and the height sensors:** these are the remaining
+  untested drivers of the rough-task memory cost. Lowering `njmax` might allow 2048 envs, but
+  check for constraint overflow first.
 
 ## Resolved: Go2 joint ranges (Task 2 stop point, 2026-11-27)
 

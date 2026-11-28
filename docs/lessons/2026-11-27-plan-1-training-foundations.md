@@ -17,7 +17,7 @@ Plan 1 built the training foundation. Each of the six tasks is done and tested:
 | --- | --- |
 | 1. Training environment | Python 3.11 uv environment with mjlab 1.6.0, MuJoCo 3.11.0 and torch 2.9.1, kept separate from ROS. A Go2 training run works |
 | 2. Robot config | `config/robots/go2_edu.yaml` is the one place that defines the robot's limits. Tests fail if Unitree's model is ever stronger than it |
-| 3. Gap terrain | `GapDropTerrainCfg`: take-off platform, pit, then a lower, uneven landing made of 10 cm boxes |
+| 3. Gap terrain | `GapDropTerrainCfg`: take-off platform, pit, then a lower, uneven landing made of boxes (10 cm in the plan, 20 cm since 2026-11-28; see 2.2) |
 | 4. Training task | `DogBird-GO2-GapSmoke` trains on our terrain |
 | 5. Physics agreement | Training physics (MuJoCo Warp) and demo physics (CPU MuJoCo) land the robot within 0.016 cm of each other |
 | 6. Off-the-shelf baseline | The released PIE parkour policy, measured on 32 of our gap and drop combinations |
@@ -52,23 +52,39 @@ Unitree ships**: the go2_description URDF, `unitree_mujoco`, and `unitree_rl_mjl
 Check numbers against the model files, not just the brochure. (This matches the standing rule
 to verify claims against real specs and actual files.)
 
-### 2.2 GPU memory: our terrain cuts the number of parallel robots by 4×
+### 2.2 GPU memory, and a crash: 10 cm landing boxes were too many
 
-| Task | Parallel robots | Result | Peak GPU memory | Time per training iteration |
+With 10 cm landing boxes, the gap terrain fitted only 512 parallel robots. A follow-up
+experiment ([training/experiments/gpu_memory/](../../training/experiments/gpu_memory/README.md))
+measured what drives the cost:
+
+| Setup | Shapes | 512 robots | 1024 robots | 2048 robots |
 | --- | --- | --- | --- | --- |
-| Unitree flat walking | 2048 | Works | 2.5 GB (about 0.95 GB of it is training) | 0.42 s |
-| Our gap terrain | 2048 | Out of memory | – | – |
-| Our gap terrain | 1024 | Out of memory | – | – |
-| Our gap terrain | **512** | **Works** | **6.8 GB** | **0.61 s** |
+| 10 cm boxes (the plan's default) | 11,068 | 6.7 GB | out of memory | – |
+| **20 cm boxes (new default)** | 2,848 | 4.6 GB | **7.0 GB, 0.65 s per iteration** | out of memory |
+| Flat landing, one box | 74 | 4.0 GB | 5.9 GB | 9.4 GB |
+| Unitree flat walking (reference) | 57 | – | – | 2.5 GB |
 
-- **The likely cause, still unconfirmed, is the number of boxes.** Each terrain patch has about
-  1,700 landing boxes, so the 6-patch training strip has about 10,000. MuJoCo Warp sizes its
-  collision memory by the number of shapes times the number of robots.
-- **Why it matters:** jump policies usually train with thousands of parallel robots. 512 may be
-  too few to learn a jump, or may make it very slow.
+- **The number of boxes matters:** fewer boxes means less memory and faster iterations. Only
+  the 10 cm terrain was stuck at 512.
+- **But most of the memory comes from the rough-terrain task setup itself.** Even a flat
+  landing caps at 2048 robots, while Unitree's flat task fits 2048 in 2.5 GB. The two untested
+  suspects are the constraint reservation (1500 per robot, against 300) and the two
+  terrain-scanning sensors.
+- **The 10 cm terrain also crashed at random,** about 1 run in 4: "Warp CUDA error 700: illegal
+  memory access", inside MuJoCo Warp's ray-casting code behind our height sensor. We ruled out
+  CUDA graphs, the cuBQL tree builder, and three known Warp bugs. The 20 cm terrain never
+  crashed in 13 runs. The exact bug is still unknown
+  ([training/experiments/warp_crash/](../../training/experiments/warp_crash/README.md)).
+- **Decision (yours):** landing boxes are now 20 cm, and training uses **1024 robots**. Each foot
+  still lands on its own random-height box; the landing just varies less finely.
 
-**Lesson:** terrain detail costs GPU memory, not only rendering. A rough landing built from
-small boxes is the most expensive way to make one.
+**Lessons:**
+1. Terrain detail costs GPU memory and stability, not only rendering. Build rough landings from
+   as few shapes as the design allows.
+2. Test a theory before believing it. Two plausible causes of the crash (cuBQL, then a known
+   stack bug) were each disproved by a direct test.
+3. A clean run proves little when a failure is intermittent. Measure the rate over repeated runs.
 
 ### 2.3 Training physics and demo physics agree, but only where we tested
 
@@ -148,10 +164,10 @@ edge in runs that still finish.
 | 1 | `uv` not installed | Blocked setup | You installed it | Done |
 | 2 | torch download timed out | Setup failed once | Longer timeout, documented | Done |
 | 3 | Spec-sheet joint ranges ≠ Unitree's models | Planned stop point; a range test failed | You chose the URDF; config, tests, spec, plan and CLAUDE.md updated | Done |
-| 4 | Out of GPU memory at 2048 and 1024 robots | Training capacity cut 4× | Fell back to 512, per the plan; recorded as the default | **Open:** cause unconfirmed |
+| 4 | Out of GPU memory at 2048 and 1024 robots | Training capacity cut 4× | Measured the causes; switched to 20 cm boxes, so 1024 robots fit (7.0 GB) | Done. The rough-task setup cost is still untested |
 | 5 | PIE scoring rule stricter than the spec | Baseline slightly under-rated | Rule fixed and calibrated, sweep re-run, both results kept | Done |
 | 6 | README said the physics check covered edge contacts | Overclaim | Corrected; recorded as an open item | **Open:** edge test needed |
-| 7 | One crash: "Warp CUDA error 700: illegal memory access" | 1 of 7 full test runs died | Didn't recur in 3 re-runs; recorded | **Open:** cause unknown |
+| 7 | Random crash: "Warp CUDA error 700: illegal memory access" | About 1 run in 4 on 10 cm boxes | Reproduced and narrowed to MuJoCo Warp's ray-casting code; gone on 20 cm boxes (0 in 13); upstream report drafted | Worked around; exact bug unknown |
 | 8 | Training terrain has no border, and its rows sit end to end | Each landing runs into the next row's take-off (a step up of up to 0.4 m), and robots can fall off the sides | Recorded | **Open:** fix in Plan 2 |
 | 9 | Optional "far lip" can rise above take-off height | A step up, against the drop-down-only rule | Recorded | Open, matters from Plan 5 |
 | 10 | Motor-limit test reads Python constants, not the built robot | An upstream change could slip past | Recorded | Open, cheap to fix |
@@ -162,15 +178,11 @@ edge in runs that still finish.
 ## 4. What we should do
 
 ### Before writing Plan 2
-1. **Find out what really drives GPU memory.** Measure memory at 512 and 1024 robots for:
-   - flat ground with no boxes;
-   - our terrain with 20 cm cells instead of 10 cm;
-   - fewer terrain rows;
-   - a landing built as a heightfield instead of boxes.
-
-   Then pick the cheapest terrain that keeps the landing rough enough for the design.
-2. **Decide how many parallel robots Plan 2 needs,** and check that against the measurements.
-   If it can't be reached locally, renting a cloud GPU (currently deferred) comes back into
+1. ~~Find out what drives GPU memory.~~ **Done** (2026-11-28): 20 cm boxes, 1024 robots. If
+   Plan 2 needs more, test lowering the constraint reservation (`njmax`, with an overflow check)
+   and the height sensors' cost next.
+2. **Decide whether 1024 parallel robots is enough for Plan 2.** If not, and the `njmax` test
+   doesn't free enough memory, renting a cloud GPU (currently deferred) comes back into
    question.
 3. **Fix the training terrain layout:** add a border, and stop landings running into the next
    row's take-off.
@@ -224,7 +236,9 @@ edge in runs that still finish.
 | Decision | Made by | Where it's recorded |
 | --- | --- | --- |
 | Joint ranges from Unitree's URDF | You | Spec `10-constraints-and-go2.md`, config, CLAUDE.md |
-| 512 parallel robots as the default on gap terrain | The plan's halving rule | `training/README.md` |
+| 512 parallel robots as the default on gap terrain (superseded) | The plan's halving rule | `training/README.md` |
+| 20 cm landing boxes and 1024 parallel robots | You, after the memory and crash experiments | `training/experiments/`, `terrains.py`, CLAUDE.md |
+| Upstream crash report drafted but not filed | Waiting for you | `training/experiments/warp_crash/UPSTREAM_ISSUE_DRAFT.md` |
 | The spec's trunk-or-knee contact rule for scoring | Final review | `offshelf/pie_gap_sweep.py`, `training/README.md` |
 | The edge-strike physics check waits until before Plan 3 | Executor ruling | `training/README.md` open items |
 | Review media in git as a stand-in for CI artifacts | You | CLAUDE.md, `docs/media/` |

@@ -264,7 +264,7 @@ git commit -m "feat(training): Go2 EDU robot config with actuator-realism checks
   - `gap_width_range: tuple[float, float] = (0.10, 0.80)`
   - `drop_range: tuple[float, float] = (0.05, 0.40)`: how far the landing top sits below the take-off top.
   - `roughness_range: tuple[float, float] = (0.0, 0.08)`: maximum ± deviation of landing cells.
-  - `foothold_cell: float = 0.10`: edge length of the square landing cells.
+  - `foothold_cell: float = 0.10`: edge length of the square landing cells. (As executed: changed to 0.20 on 2026-11-28 by user decision, after a GPU-memory experiment and an intermittent MuJoCo Warp crash on 10 cm cells. See `training/experiments/`.)
   - `pit_depth: float = 2.0`: depth of the gap floor below the take-off top.
   - `far_lip_height: float = 0.0`: height of an optional lip at the landing's near edge, above the nominal landing top. Plan 5 uses it for occlusion.
 - Produces: the terrain's `TerrainOutput.origin` is on the take-off platform at `(takeoff_length - 0.5, size[1] / 2, 0.0)`, facing +x.

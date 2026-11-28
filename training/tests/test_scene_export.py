@@ -8,7 +8,9 @@ def test_exported_scene_has_gap_where_expected(tmp_path):
     takeoff = 3.0  # GapDropTerrainCfg default takeoff_length
     assert height_at(m, takeoff - 0.01, 2.0) == pytest.approx(0.0, abs=1e-6)
     assert height_at(m, takeoff + 0.25, 2.0) == pytest.approx(-2.0, abs=1e-6)
-    assert height_at(m, takeoff + 0.60, 2.0) == pytest.approx(-0.25, abs=1e-6)
+    # Probe a landing cell's middle (y = 2.1): y = 2.0 is a seam between two 20 cm cells, where a
+    # ray straight down can slip through the floating-point crack.
+    assert height_at(m, takeoff + 0.60, 2.1) == pytest.approx(-0.25, abs=1e-6)
 
 def test_sweep_grid(tmp_path):
     paths = export_sweep(tmp_path)

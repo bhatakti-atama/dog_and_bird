@@ -52,7 +52,10 @@ class GapDropTerrainCfg(SubTerrainCfg):
     """How far the landing top sits below the take-off top."""
     roughness_range: tuple[float, float] = (0.0, 0.08)
     """Maximum +/- deviation of landing cell tops."""
-    foothold_cell: float = 0.10
+    foothold_cell: float = 0.20
+    """Edge length of the square landing cells. 20 cm, not 10 cm: 10 cm cells (~11k boxes in a
+    6-row strip) capped training at 512 envs and made MuJoCo Warp's ray-cast sensor crash
+    intermittently. See training/experiments/gpu_memory/README.md."""
     pit_depth: float = 2.0
     far_lip_height: float = 0.0
     """Height of a lip at the landing's near edge, above the nominal landing top."""

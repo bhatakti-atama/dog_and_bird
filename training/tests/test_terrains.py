@@ -30,8 +30,11 @@ def test_flat_landing_at_zero_roughness():
     cfg = GapDropTerrainCfg(roughness_range=(0.0, 0.0))
     _, m = build(cfg, 0.5)
     drop = float(np.interp(0.5, [0, 1], cfg.drop_range))
-    x = cfg.takeoff_length + float(np.interp(0.5, [0, 1], cfg.gap_width_range)) + 1.0
-    assert height_at(m, x, cfg.size[1] / 2) == pytest.approx(-drop, abs=1e-6)
+    # Probe a cell's middle: a ray straight down an exact shared corner of four boxes can slip
+    # through the floating-point crack between them.
+    half = cfg.foothold_cell / 2
+    x = cfg.takeoff_length + float(np.interp(0.5, [0, 1], cfg.gap_width_range)) + 1.0 + half
+    assert height_at(m, x, cfg.size[1] / 2 + half) == pytest.approx(-drop, abs=1e-6)
 
 def test_same_seed_same_terrain():
     cfg = GapDropTerrainCfg()
@@ -59,3 +62,19 @@ def test_rejects_gap_leaving_no_landing():
     cfg = GapDropTerrainCfg(gap_width_range=(6.0, 6.0))
     with pytest.raises(ValueError, match="no landing"):
         build(cfg, 0.0)
+
+# Shape budget: 10 cm cells (~1,680 boxes per patch, ~11k in the 6-row strip) capped training at
+# 512 envs and made MuJoCo Warp's ray-cast sensor crash intermittently (illegal memory access).
+# 20 cm cells (422-502 boxes per patch, by difficulty) reached 1024 envs and never crashed in
+# 13 runs. The budget is that tested configuration plus a small margin.
+# See training/experiments/gpu_memory/README.md.
+MAX_GEOMS_PER_PATCH = 520
+
+def test_default_landing_cell_is_20cm():
+    assert GapDropTerrainCfg().foothold_cell == 0.20
+
+def test_hardest_patch_stays_within_shape_budget():
+    cfg = GapDropTerrainCfg()
+    for difficulty in (0.0, 1.0):  # narrowest gap = longest landing = most boxes
+        out, _ = build(cfg, difficulty)
+        assert len(out.geometries) <= MAX_GEOMS_PER_PATCH, (difficulty, len(out.geometries))

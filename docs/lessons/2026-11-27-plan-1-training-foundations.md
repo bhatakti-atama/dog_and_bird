@@ -1,9 +1,9 @@
 # Plan 1 lessons: training foundations
 
 - **Date:** 2026-11-27
-- **Branch:** `plan-1/training-foundations`
+- **Branch:** `plan-1/training-foundations`, merged into `main`
 - **Plan:** [Plan 1](../superpowers/plans/2026-11-27-plan-1-training-foundations.md)
-- **Verification record:** [docs/media/2026-11-27_plan-1-training-foundations_377cbde/](../media/2026-11-27_plan-1-training-foundations_377cbde/README.md) (PASS, 28 tests)
+- **Verification record:** [docs/media/2026-11-27_plan-1-training-foundations_377cbde/](../media/2026-11-27_plan-1-training-foundations_377cbde/README.md) (PASS at `f511de2`, 28 tests; the suite has 30 since the 20 cm switch)
 - **Detailed measurements:** [training/README.md](../../training/README.md)
 
 This page covers what Plan 1 taught us, the problems we hit, what we should do about them, and
@@ -19,7 +19,7 @@ Plan 1 built the training foundation. Each of the six tasks is done and tested:
 | 2. Robot config | `config/robots/go2_edu.yaml` is the one place that defines the robot's limits. Tests fail if Unitree's model is ever stronger than it |
 | 3. Gap terrain | `GapDropTerrainCfg`: take-off platform, pit, then a lower, uneven landing made of boxes (10 cm in the plan, 20 cm since 2026-11-28; see 2.2) |
 | 4. Training task | `DogBird-GO2-GapSmoke` trains on our terrain |
-| 5. Physics agreement | Training physics (MuJoCo Warp) and demo physics (CPU MuJoCo) land the robot within 0.016 cm of each other |
+| 5. Physics agreement | Training physics (MuJoCo Warp) and demo physics (CPU MuJoCo) land the robot within 0.2 cm of each other on 20 cm cells (0.016 cm on 10 cm cells) |
 | 6. Off-the-shelf baseline | The released PIE parkour policy, measured on 32 of our gap and drop combinations |
 
 A fresh reviewer checked the whole branch and found no critical problems. Its two important
@@ -92,10 +92,11 @@ Training runs on the GPU (MuJoCo Warp); the live demo will run on the CPU (MuJoC
 C++ node. A policy trained in one has to behave the same in the other.
 
 - **Tested:** the robot dropped straight down onto the middle of a landing, then held still.
-  The two engines agreed to within 0.016 cm, far inside the 2 cm limit.
+  The two engines agreed to within 0.016 cm on 10 cm cells, and within 0.19 cm on the current
+  20 cm cells. Both are far inside the 2 cm limit.
 - **Not tested:** a knee or the body hitting the landing's edge while moving forward, which is
-  exactly how a jump fails. The reviewer probed that case and found the engines **diverged by
-  up to 25 cm**. Both robots tumbled into the pit, so this may just be chaos: tiny differences
+  exactly how a jump fails. The reviewer probed that case (on the 10 cm terrain) and found the
+  engines **diverged by up to 25 cm**. Both robots tumbled into the pit, so this may just be chaos: tiny differences
   growing fast in a fall. But MuJoCo Warp also warns that it generates at most one contact point
   for cylinder-on-box collisions, and the Go2's knees and hips are cylinders. So far we can't
   tell which it is.
@@ -222,8 +223,8 @@ edge in runs that still finish.
 5. **Reproducing the PIE environment:** it was installed without a lock file, and pulled in
    torch 2.15.0 unpinned. Freeze its package list into a file so the baseline can be re-run
    exactly.
-6. **CI/CD later:** the 6 GPU tests (of 28) can't run on ordinary CI machines.
-   `pytest -m "not gpu"` runs the other 22. Decide whether the GPU tests run on this PC as a
+6. **CI/CD later:** the 6 GPU tests (of 30) can't run on ordinary CI machines.
+   `pytest -m "not gpu"` runs the other 24. Decide whether the GPU tests run on this PC as a
    self-hosted runner, or stay manual and get recorded in the media folders, as now.
 7. **Media in git grows forever.** At under 1 MB per feature that's fine. If videos get longer
    or more frequent, move them to Git LFS.

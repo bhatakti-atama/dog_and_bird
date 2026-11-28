@@ -8,7 +8,7 @@ Plan 1 (training foundations) is implemented in `training/`, a uv project in Pyt
 
 ```bash
 cd training && uv sync                     # create or update training/.venv
-uv run pytest -v                           # full suite (25+ tests; the GPU tests need the RTX 3080)
+uv run pytest -v                           # full suite (30 tests; 6 need the RTX 3080)
 uv run pytest -v -m "not gpu"              # skip tests that need the GPU
 uv run pytest tests/test_terrains.py::test_same_seed_same_terrain -v   # single test
 ```
@@ -17,7 +17,7 @@ uv run pytest tests/test_terrains.py::test_same_seed_same_terrain -v   # single 
 
 **The design is the source of truth:** [docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/](docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/README.md). It is split into topic files with an index. [README.md](README.md) holds the project summary and progress table. Update it as plans complete.
 
-## Status and next steps (as of 2026-11-27)
+## Status and next steps (as of 2026-11-28)
 
 - **Design:** approved and committed on branch `design/bird-guided-blind-jump`. `main` was created from the design branch's tip, and feature branches merge into `main`. The original Gazebo-based project plan was replaced by README.md; the design records why it was superseded.
 - **The build is split into seven plans across six demoable stages,** riskiest first. See the spec's [14-delivery-stages.md](docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/14-delivery-stages.md):
@@ -29,7 +29,7 @@ uv run pytest tests/test_terrains.py::test_same_seed_same_terrain -v   # single 
   - Stage 5, proof: Plan 7 (evaluation and video)
 
   Every stage must end with a working demo before the next one starts.
-- **Plan 1 is executed** ([plan](docs/superpowers/plans/2026-11-27-plan-1-training-foundations.md)) on branch `plan-1/training-foundations`, which branches from the design branch. It was executed natively (`superpowers:executing-plans`) and has had a whole-branch review. Its results feed Plan 2:
+- **Plan 1 is done** ([plan](docs/superpowers/plans/2026-11-27-plan-1-training-foundations.md)). It was built on branch `plan-1/training-foundations`, executed natively (`superpowers:executing-plans`), given a whole-branch review, and merged into `main`. Its results feed Plan 2:
   - `num_envs = 1024` on the gap terrain with **20 cm landing cells** (7.0 GB peak). The plan's 10 cm cells fitted only 512 and crashed MuJoCo Warp's ray-cast sensor intermittently; see `training/experiments/`;
   - PIE baseline: at most a 0.30 m gap, at a 0.40 m drop. Plan 2 must score with the same `is_failure_contact_geom` rule;
   - open items are listed in `training/README.md`;

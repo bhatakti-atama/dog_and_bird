@@ -14,8 +14,15 @@ exists.
 | --- | --- |
 | Media rendered at | `377cbde` (Task 6 commit) |
 | Test suite at the branch tip `f511de2` | `cd training && uv run pytest -q`: **28 passed**, 5 warnings (2026-11-27, RTX 3080) |
-| Commits after `377cbde` | the PIE contact rule (CSV re-scored), docs, `.gitignore`. Nothing that changes what the media shows |
+| Commits from `377cbde` to `f511de2` | the PIE contact rule (CSV re-scored), docs, `.gitignore`. Nothing that changes what the media shows |
 | **Verdict** | **PASS.** Plan 1's demo works: our gap terrain builds, and the PIE baseline was measured on it |
+
+**Since then (`3abe81a`, 2026-11-28):** the terrain's landing cells changed from 10 cm to 20 cm,
+by user decision, after a GPU-memory experiment and an intermittent MuJoCo Warp crash on 10 cm
+cells (see `training/experiments/`). The PNG shows the old 10 cm cells. The PIE videos and CSVs
+are unaffected: their scenes have roughness 0, so the landing is flat whatever the cell size.
+This record stays valid for the commits it names. A render of the 20 cm terrain would need a new
+folder.
 
 What to look for:
 - **`gap_terrain_rough_w0.80_d0.40.png`:** a flat grey take-off, a gap, then a lower, uneven blue

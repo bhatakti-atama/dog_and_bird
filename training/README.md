@@ -131,7 +131,8 @@ scenes and a CSV.
 cd training/third_party/parkour_mjlab && uv venv --python 3.11 .venv && uv pip install --python .venv -e .
 # Sanity check on PIE's own stairs scene (headless: the policy renders depth through EGL)
 MUJOCO_GL=egl .venv/bin/python deploy/pie/sim2sim/go2_pie_sim2sim.py --checkpoint-file logs/rsl_rl/go2_pie/policy.onnx --headless --duration 20
-# Export our scenes (main env), then sweep (PIE env)
+# Export our scenes (main env), then sweep (PIE env). The sweep scenes have roughness 0, so
+# their landing is flat whatever the cell size: the 20 cm switch doesn't change these results.
 cd training && uv run python -c "from dogbird_training.scene_export import export_sweep; from pathlib import Path; import os; export_sweep(Path(os.environ.get('DOGBIRD_DATA', os.path.expanduser('~/dogbird_data'))) / 'offshelf/scenes')"
 MUJOCO_GL=egl third_party/parkour_mjlab/.venv/bin/python offshelf/pie_gap_sweep.py --scenes "$DOGBIRD_DATA/offshelf/scenes"
 ```

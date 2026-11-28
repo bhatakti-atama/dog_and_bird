@@ -1,5 +1,7 @@
 # Plan 1 of 7: Training Foundations Implementation Plan
 
+> **Status: executed** (2026-11-27 to 2026-11-28), natively with `superpowers:executing-plans`, on branch `plan-1/training-foundations`, merged into `main`. This file is the plan as written; deviations are marked "As executed" inline. Results, rulings and lessons: [training/README.md](../../../training/README.md) and [the lessons doc](../../lessons/2026-11-27-plan-1-training-foundations.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A working, isolated training environment where a Go2 trains in mjlab on our own gap-and-drop terrain, with the robot's real-world limits enforced from a single config file.

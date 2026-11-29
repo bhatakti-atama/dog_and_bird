@@ -50,3 +50,4 @@ Before declaring a plan finished:
 3. Write `docs/lessons/<date>-<plan-slug>.md` (summary, what we learned, problems hit, actions for later plans, open questions, decisions on record).
 4. Mark the plan status executed in `docs/plans/...`, and update `README.md` (progress table) and `AGENTS.md` (status and next steps).
 5. When merging a completed plan branch into `main`, always **squash-merge** (`git merge --squash <branch>`) to keep `main` history clean and linear.
+6. After merging into `main`, update the root `README.md` with current progress (what is built and verified so far) and refresh its embedded showcase media/GIF if new visual results were produced.

@@ -88,6 +88,7 @@ Violating these anti-goals invalidates project results:
 ## Conventions & hardware
 
 - **Git merge policy:** always **squash-merge** feature/plan branches into `main` (`git merge --squash <branch>`) to keep `main` history clean and linear.
+- **Post-merge README policy:** after every merge into `main`, update [README.md](README.md) with a concise summary of progress to date and refresh its embedded showcase media/GIF whenever new visual results were produced.
 - **Namespaces and frames:** namespace topics under `/dog/...` and `/bird/...`, and prefix TF frames (`dog/base_link`, `bird/base_link`).
 - **Sim time:** `use_sim_time: true` everywhere, with `/clock` from the simulator node.
 - **C++ nodes:** written as `rclcpp_components` but run as separate processes; compose only if measurements justify it.

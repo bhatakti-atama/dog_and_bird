@@ -39,6 +39,18 @@ It's built as a showcase that also holds up to research scrutiny. Everything run
 
 The work is built in stages that **each end in something you can show**, with the riskiest part (the jump itself) first. Early stages use clearly labelled *oracle* stand-ins (simulator ground truth in place of perception), so the full mission runs end to end from Stage 1. Each later stage swaps a stand-in for the real component. Evidence and the final video always run in real mode.
 
+### Where we are now (Stage 0 complete)
+
+![Unitree Go2 EDU standing jump across a 0.80 m drop-down gap](docs/media/2026-11-29_plan-2-gap-jump_4655dfb/gap_jump_side_0.80m.gif)
+
+*Strict 0-N standing jump across a 0.80 m drop-down gap in MuJoCo (Unitree Go2 EDU real torque/velocity/joint limits, zero trunk or knee contact, 2 s post-landing hold).*
+
+What is built and verified so far:
+- **Plan 1 — Training foundations:** Built the isolated Python 3.11 `mjlab` (MuJoCo Warp) training stack outside ROS, locked real Go2 EDU actuator and joint limits in [`config/robots/go2_edu.yaml`](config/robots/go2_edu.yaml), implemented procedural gap-and-drop terrains with automatic landing-visibility checks, and benchmarked the off-the-shelf `parkour_mjlab` (PIE) baseline (max 0.30 m gap, with a run-up).
+- **Plan 2 — Standing-jump policy & CPU–GPU parity:** Trained a symmetric Go2 standing-jump policy across real drop-down gaps (`0.10–1.00 m` gap, `0.05–0.40 m` drop) with strict 0-N zero trunk/knee contact, exported it to ONNX, and verified a standalone CPU MuJoCo runner (`sim2sim.py`) within **< 2 cm** of MuJoCo Warp on a live jump.
+- **Measured jump envelope ([`config/jump_envelope.yaml`](config/jump_envelope.yaml)):** In CPU MuJoCo ONNX (50 trials/cell, ≥90% threshold), Go2 clears **0.60 m at 100%** across all four drops (`0.05, 0.15, 0.25, 0.40 m`) and **0.70 m at 94%** at a 0.05 m drop — more than double the PIE baseline and above the 0.50 m gate, confirming Go2 EDU can carry the full project. See the [40-cell envelope heatmap](docs/media/2026-11-29_plan-2-gap-jump_4655dfb/envelope_table.png) and [Plan 2 verification media](docs/media/2026-11-29_plan-2-gap-jump_4655dfb/README.md).
+- **Next up (Stage 1 / Plan 3):** MuJoCo C++ simulator node, ROS 2 Jazzy wiring, Bird companion flight, and oracle-mode end-to-end jump demo.
+
 | Stage | Plans | Demo at the end | Status |
 | --- | --- | --- | --- |
 | Design | | | ✅ Approved (2026-11-27) |

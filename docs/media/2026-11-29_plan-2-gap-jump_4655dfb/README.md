@@ -34,6 +34,7 @@ This folder stands in for a CI artifact until CI/CD exists.
 | File | What it shows |
 | --- | --- |
 | `gap_jump_side_0.80m.mp4` | Strict 0-N successful standing jump across a `0.80 m` real gap (136 KB) |
+| `gap_jump_side_0.80m.gif` | Animated GIF of the `0.80 m` standing jump for the root `README.md` (299 KB) |
 | `gap_jump_side_1.00m.mp4` | Strict 0-N successful standing jump across a `1.00 m` real gap (148 KB) |
 | `gap_jump_measurement.png` | Strict 0-N success/landing/contact-death vs gap width (640 trials) + `z` traces (105 KB) |
 | `gap_jump_measurement.json` | Exact per-gap metrics |

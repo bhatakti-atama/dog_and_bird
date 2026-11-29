@@ -52,3 +52,22 @@ def test_model_joint_ranges_within_config():
         assert m.jnt_range[j][0] >= lo - 1e-6 and m.jnt_range[j][1] <= hi + 1e-6, name
         checked += 1
     assert checked == 12
+
+# Velocity limits: go2_description URDF <limit velocity=...> (rad/s), checked 2026-11-28.
+def test_velocity_limits_match_urdf():
+    cfg = load_robot_config(DEFAULT_ROBOT_CONFIG)
+    assert cfg.joints["hip"].velocity_rad_s == 30.1
+    assert cfg.joints["thigh_front"].velocity_rad_s == 30.1
+    assert cfg.joints["thigh_rear"].velocity_rad_s == 30.1
+    assert cfg.joints["calf"].velocity_rad_s == 15.70
+
+def test_missing_velocity_limit_rejected(tmp_path):
+    text = DEFAULT_ROBOT_CONFIG.read_text()
+    lines = text.splitlines(keepends=True)
+    # Drop the calf group's velocity line only.
+    calf_at = next(i for i, l in enumerate(lines) if l.strip().startswith("calf:"))
+    vel_at = next(i for i in range(calf_at, len(lines)) if "velocity_rad_s" in lines[i])
+    bad = "".join(lines[:vel_at] + lines[vel_at + 1:])
+    p = tmp_path / "bad.yaml"; p.write_text(bad)
+    with pytest.raises(ValueError, match="calf"):
+        load_robot_config(p)

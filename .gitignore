@@ -1,6 +1,6 @@
 # Dog & Bird
 # Large data (logs, checkpoints, bags, datasets, videos) lives under $DOGBIRD_DATA
-# (default ~/dogbird_data), never in git. See CLAUDE.md.
+# (default ~/dogbird_data), never in git. See AGENTS.md.
 
 # --- Python / uv ---
 __pycache__/
@@ -52,8 +52,7 @@ MUJOCO_LOG.TXT
 # --- Local settings, secrets, agent scratch ---
 .env
 .env.*
-.claude/settings.local.json
-.superpowers/
+.agents/runs/
 
 # --- Editors / OS ---
 .vscode/

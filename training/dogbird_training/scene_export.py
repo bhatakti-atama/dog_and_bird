@@ -14,7 +14,7 @@ import numpy as np
 
 from dogbird_training.terrains import GapDropTerrainCfg
 
-SWEEP_GAP_WIDTHS = tuple(round(0.10 * i, 2) for i in range(1, 9))  # 0.10 ... 0.80 m
+SWEEP_GAP_WIDTHS = tuple(round(0.10 * i, 2) for i in range(1, 11))  # 0.10 ... 1.00 m
 SWEEP_DROPS = (0.05, 0.15, 0.25, 0.40)
 
 
@@ -38,7 +38,7 @@ def export_gap_scene(gap_width: float, drop: float, roughness: float, seed: int,
 
 
 def export_sweep(out_dir: Path) -> list[Path]:
-    """The baseline grid: 8 gap widths x 4 drops, roughness 0. Named gap_w{w:.2f}_d{d:.2f}.xml."""
+    """The sweep grid: 10 gap widths x 4 drops, roughness 0. Named gap_w{w:.2f}_d{d:.2f}.xml."""
     out_dir = Path(out_dir)
     return [
         export_gap_scene(w, d, 0.0, seed=0, path=out_dir / f"gap_w{w:.2f}_d{d:.2f}.xml")

@@ -9,19 +9,27 @@ mass_kg: 15.0
 # Thigh ranges differ front and rear in Unitree's convention. The spec-sheet ranges
 # (hip ±48°, thigh −200…90°) are a different convention and are not used; see training/README.md.
 # Torques: unitree_rl_mjlab's per-joint values (the URDF lists 23.7 / 45.43 N·m).
+# Velocities: the URDF's <limit velocity> (go2_description.urdf lines 84, 122, 160, 456;
+# checked 2026-11-28). Training & sim2sim model each motor with a flat-top FOC/PMSM curve:
+# full torque_nm held flat up to 50% of velocity_rad_s (saturation_effort = 2 * torque_nm),
+# then rolling off linearly to zero at velocity_rad_s.
 joints:
   hip:              # URDF ±1.0472 rad
     torque_nm: 23.5
     range_deg: [-60.0002, 60.0002]
+    velocity_rad_s: 30.10
   thigh_front:      # URDF −1.5708 … 3.4907 rad
     torque_nm: 23.5
     range_deg: [-90.0003, 200.0024]
+    velocity_rad_s: 30.10
   thigh_rear:       # URDF −0.5236 … 4.5379 rad
     torque_nm: 23.5
     range_deg: [-30.0001, 260.0026]
+    velocity_rad_s: 30.10
   calf:             # URDF −2.7227 … −0.83776 rad
     torque_nm: 45.0
     range_deg: [-156, -48]
+    velocity_rad_s: 15.70
 
 # Mount poses: fill from Unitree's Go2 description in Plan 3. Never guess.
 sensor_mounts:

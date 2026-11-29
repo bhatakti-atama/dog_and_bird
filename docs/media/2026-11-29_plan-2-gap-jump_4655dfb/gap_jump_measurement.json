@@ -1,0 +1,96 @@
+{
+  "checkpoint": "/home/bhatakti_atama/dogbird_data/logs/rsl_rl/go2_stand_jump/gap_v4/2026-11-29_18-23-24_seg0/model_3999.pt",
+  "trials": 640,
+  "overall": {
+    "landed_rate": 0.878125011920929,
+    "strict_success_rate": 0.846875011920929,
+    "failure_contact_death_rate": 0.11093749850988388,
+    "lr_rms_rad": {
+      "pre_jump": 0.06894745074250565,
+      "airborne": 0.0812441508386138,
+      "post_landing": 0.19540316447219014
+    }
+  },
+  "per_level": [
+    {
+      "gap_width_m": 0.1,
+      "trials": 64,
+      "landed_rate": 0.984375,
+      "strict_success_rate": 0.96875,
+      "failure_contact_death_rate": 0.015625,
+      "mean_peak_rise_m": 0.09979349374771118
+    },
+    {
+      "gap_width_m": 0.2,
+      "trials": 64,
+      "landed_rate": 0.96875,
+      "strict_success_rate": 0.96875,
+      "failure_contact_death_rate": 0.03125,
+      "mean_peak_rise_m": 0.15807020664215088
+    },
+    {
+      "gap_width_m": 0.3,
+      "trials": 64,
+      "landed_rate": 0.9375,
+      "strict_success_rate": 0.9375,
+      "failure_contact_death_rate": 0.046875,
+      "mean_peak_rise_m": 0.234652578830719
+    },
+    {
+      "gap_width_m": 0.4,
+      "trials": 64,
+      "landed_rate": 0.90625,
+      "strict_success_rate": 0.875,
+      "failure_contact_death_rate": 0.125,
+      "mean_peak_rise_m": 0.2485869824886322
+    },
+    {
+      "gap_width_m": 0.5,
+      "trials": 64,
+      "landed_rate": 0.875,
+      "strict_success_rate": 0.875,
+      "failure_contact_death_rate": 0.125,
+      "mean_peak_rise_m": 0.2802332937717438
+    },
+    {
+      "gap_width_m": 0.6,
+      "trials": 64,
+      "landed_rate": 0.8125,
+      "strict_success_rate": 0.796875,
+      "failure_contact_death_rate": 0.109375,
+      "mean_peak_rise_m": 0.27956628799438477
+    },
+    {
+      "gap_width_m": 0.7,
+      "trials": 64,
+      "landed_rate": 0.828125,
+      "strict_success_rate": 0.796875,
+      "failure_contact_death_rate": 0.171875,
+      "mean_peak_rise_m": 0.28056851029396057
+    },
+    {
+      "gap_width_m": 0.8,
+      "trials": 64,
+      "landed_rate": 0.90625,
+      "strict_success_rate": 0.8125,
+      "failure_contact_death_rate": 0.109375,
+      "mean_peak_rise_m": 0.26267576217651367
+    },
+    {
+      "gap_width_m": 0.9,
+      "trials": 64,
+      "landed_rate": 0.859375,
+      "strict_success_rate": 0.796875,
+      "failure_contact_death_rate": 0.15625,
+      "mean_peak_rise_m": 0.2513604462146759
+    },
+    {
+      "gap_width_m": 1.0,
+      "trials": 64,
+      "landed_rate": 0.703125,
+      "strict_success_rate": 0.640625,
+      "failure_contact_death_rate": 0.21875,
+      "mean_peak_rise_m": 0.2066815197467804
+    }
+  ]
+}

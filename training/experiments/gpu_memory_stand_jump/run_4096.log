@@ -1,0 +1,111 @@
+/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mujoco_warp/_src/io.py:713: UserWarning: MULTICCD is enabled, but the scene contains CCD pairs without multicontact support: [('CYLINDER', 'BOX')]. At most 1 contact will be generated for these pairs.
+  warnings.warn(
+Warp CUDA error 2: out of memory (in function wp_alloc_device_async, /builds/omniverse/warp/warp/native/warp.cu:812)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<frozen runpy>", line 291, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "scripts/train.py", line 227, in <module>
+    main()
+  File "scripts/train.py", line 223, in main
+    launch_training(task_id=chosen_task, args=args)
+  File "scripts/train.py", line 173, in launch_training
+    run_train(task_id, args, log_dir, resume_path)
+  File "scripts/train.py", line 98, in run_train
+    env = ManagerBasedRlEnv(
+          ^^^^^^^^^^^^^^^^^^
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mjlab/envs/manager_based_rl_env.py", line 199, in __init__
+    self.sim = Simulation(
+               ^^^^^^^^^^^
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mjlab/sim/sim.py", line 254, in __init__
+    self._init_with_model(compiled)
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mjlab/sim/sim.py", line 270, in _init_with_model
+    self._finish_init()
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mjlab/sim/sim.py", line 343, in _finish_init
+    self.create_graph()
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mjlab/sim/sim.py", line 371, in create_graph
+    mjwarp.forward(self.wp_model, self.wp_data)
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mujoco_warp/_src/warp_util.py", line 97, in wrapper
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mujoco_warp/_src/forward.py", line 1337, in forward
+    fwd_position(m, d, factorize=False)
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mujoco_warp/_src/warp_util.py", line 97, in wrapper
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mujoco_warp/_src/forward.py", line 666, in fwd_position
+    collision_driver.collision(m, d)
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mujoco_warp/_src/warp_util.py", line 97, in wrapper
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mujoco_warp/_src/collision_driver.py", line 933, in collision
+    _narrowphase(m, d, ctx)
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mujoco_warp/_src/collision_driver.py", line 877, in _narrowphase
+    convex_narrowphase(m, d, ctx, convex_pairs)
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mujoco_warp/_src/warp_util.py", line 97, in wrapper
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mujoco_warp/_src/collision_convex.py", line 1217, in convex_narrowphase
+    epa_pr = wp.empty(shape=(d.naccdmax, 6 + MJ_MAX_EPAFACES * epa_iterations), dtype=wp.vec3)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/warp/_src/context.py", line 10540, in empty
+    arr = warp.array(
+          ^^^^^^^^^^^
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/warp/_src/types.py", line 3582, in __init__
+    self._init_new(dtype, shape, strides, device, pinned)
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/warp/_src/types.py", line 4065, in _init_new
+    ptr = allocator.allocate(capacity)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/warp/_src/context.py", line 5558, in allocate
+    raise RuntimeError(f"Failed to allocate {size_in_bytes} bytes on device '{self.device}'")
+RuntimeError: Failed to allocate 5912395776 bytes on device 'cuda:0'
+[INFO] Training with: device=cuda:0, seed=42, rank=0
+[INFO] Logging experiment in directory: /home/bhatakti_atama/dogbird_data/logs/rsl_rl/go2_stand_jump/2026-11-28_17-50-39
+Setting seed: 42
+Warp 1.19.0 initialized:
+   CUDA Toolkit 13.4, Driver 13.2
+   Devices:
+     "cpu"      : "x86_64"
+     "cuda:0"   : "NVIDIA GeForce RTX 3080" (10 GiB, sm_86, mempool enabled)
+   Kernel cache:
+     /home/bhatakti_atama/.cache/warp/1.19.0
+Module mujoco_warp._src.smooth e32b4e8 load on device 'cuda:0' took 0.62 ms  (cached)
+Module _nxn_broadphase__locals__kernel_8e6bae75 8e6bae7 load on device 'cuda:0' took 0.42 ms  (cached)
+Module ccd_kernel_builder__locals__ccd_kernel_e33fa0a1 e33fa0a load on device 'cuda:0' took 0.47 ms  (cached)
+Module ccd_kernel_builder__locals__ccd_kernel_e33fa0a1 91d6340 load on device 'cuda:0' took 0.37 ms  (cached)
+Module ccd_kernel_builder__locals__ccd_kernel_9cff7e68 9cff7e6 load on device 'cuda:0' took 0.44 ms  (cached)
+Module ccd_kernel_builder__locals__ccd_kernel_9cff7e68 620ac93 load on device 'cuda:0' took 0.46 ms  (cached)
+Module _primitive_narrowphase__locals__primitive_narrowphase_88a5fa87 88a5fa8 load on device 'cuda:0' took 0.51 ms  (cached)
+Module mujoco_warp._src.constraint d81df1c load on device 'cuda:0' took 0.34 ms  (cached)
+Module _friction_dof__locals__kernel_98f73a3f 98f73a3 load on device 'cuda:0' took 0.39 ms  (cached)
+Module _limit_slide_hinge__locals__kernel_7aedeb47 7aedeb4 load on device 'cuda:0' took 0.31 ms  (cached)
+Module _efc_contact_init__locals__kernel_8be8f60a 8be8f60 load on device 'cuda:0' took 0.29 ms  (cached)
+Module _efc_contact_jac_dense__locals__kernel_e67927b6 df14a28 load on device 'cuda:0' took 0.49 ms  (cached)
+Module _efc_contact_update__locals__kernel_562bfe50 562bfe5 load on device 'cuda:0' took 0.29 ms  (cached)
+Module mujoco_warp._src.forward be54cd7 load on device 'cuda:0' took 0.34 ms  (cached)
+Module mujoco_warp._src.passive dc2a9f0 load on device 'cuda:0' took 0.33 ms  (cached)
+Module mujoco_warp._src.sensor 1732059 load on device 'cuda:0' took 0.44 ms  (cached)
+Module mujoco_warp._src.forward 1d3533c load on device 'cuda:0' took 0.34 ms  (cached)
+Module _qfrc_smooth__locals__kernel_4258d405 4258d40 load on device 'cuda:0' took 0.27 ms  (cached)
+Module mujoco_warp._src.support 9814593 load on device 'cuda:0' took 0.28 ms  (cached)
+Module _tile_cholesky_factorize_solve_block__locals__kernel_c6333a70 d797617 load on device 'cuda:0' took 19.36 ms  (cached)
+Module _solve_init_dof__locals__kernel_862a1917 862a191 load on device 'cuda:0' took 0.37 ms  (cached)
+Module mujoco_warp._src.solver 339c2f5 load on device 'cuda:0' took 0.45 ms  (cached)
+Module _solve_init_jaref_kernel__locals__kernel_91f9fff1 91f9fff load on device 'cuda:0' took 0.30 ms  (cached)
+Module mul_m_kernel__locals___mul_m_972d9bf0 972d9bf load on device 'cuda:0' took 0.28 ms  (cached)
+Module _update_constraint_efc__locals__kernel_98654588 9865458 load on device 'cuda:0' took 0.32 ms  (cached)
+Module _update_constraint_init_qfrc_constraint_dense__locals__kernel_cdb78c33 cdb78c3 load on device 'cuda:0' took 0.52 ms  (cached)
+Module _update_gradient_zero_grad_dot__locals__kernel_871f7ea5 871f7ea load on device 'cuda:0' took 0.33 ms  (cached)
+Module _update_gradient_grad__locals__kernel_1708178a 1708178 load on device 'cuda:0' took 0.36 ms  (cached)
+Module _update_gradient_JTDAJ_dense_tiled__locals__kernel_eeb86324 5efeaa1 load on device 'cuda:0' took 0.65 ms  (cached)
+Module _update_gradient_cholesky__locals__kernel_0747fda0 49b9281 load on device 'cuda:0' took 25.95 ms  (cached)
+Module _linesearch_iterative_kernel__locals__kernel_2951a56e 2d6664f load on device 'cuda:0' took 0.44 ms  (cached)
+Module _update_constraint_efc__locals__kernel_c18ef340 c18ef34 load on device 'cuda:0' took 0.36 ms  (cached)
+Module _update_constraint_init_qfrc_constraint_dense__locals__kernel_4edec700 4edec70 load on device 'cuda:0' took 0.32 ms  (cached)
+Module _update_gradient_zero_grad_dot__locals__kernel_961dae49 961dae4 load on device 'cuda:0' took 0.30 ms  (cached)
+Module _update_gradient_grad__locals__kernel_8b0d091d 8b0d091 load on device 'cuda:0' took 0.30 ms  (cached)
+Module _update_gradient_cholesky__locals__kernel_0e44d788 1a30531 load on device 'cuda:0' took 25.11 ms  (cached)
+Module _contact_sort__locals__contact_sort_51c1fce6 9fb342c load on device 'cuda:0' took 0.42 ms  (cached)
+Module mujoco_warp._src.derivative 3dc8889 load on device 'cuda:0' took 0.57 ms  (cached)
+Module _next_time_builder__locals___next_time_0a0c2660 0a0c266 load on device 'cuda:0' took 0.33 ms  (cached)

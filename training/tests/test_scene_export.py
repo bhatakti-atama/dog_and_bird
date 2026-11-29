@@ -14,5 +14,6 @@ def test_exported_scene_has_gap_where_expected(tmp_path):
 
 def test_sweep_grid(tmp_path):
     paths = export_sweep(tmp_path)
-    assert len(paths) == 32
-    assert (tmp_path / "gap_w0.80_d0.40.xml") in paths
+    assert len(paths) == 40  # 10 widths (0.10 ... 1.00 m) x 4 drops
+    assert (tmp_path / "gap_w0.10_d0.05.xml") in paths
+    assert (tmp_path / "gap_w1.00_d0.40.xml") in paths

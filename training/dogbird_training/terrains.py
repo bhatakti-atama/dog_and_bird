@@ -5,7 +5,11 @@ Geometry contract (local sub-terrain frame, x along the jump direction):
 - gap for x in (takeoff_length, takeoff_length + w), floor at z = -pit_depth;
 - landing from x = takeoff_length + w to size[0], made of foothold_cell boxes whose tops
   lie in [-drop - r, -drop + r] and which reach down to -pit_depth (no holes underneath);
-- optional lip: the landing's first column is one box whose top is -drop + far_lip_height.
+- optional lip: the landing's first column is one box whose top is -drop + far_lip_height,
+  which must stay below the take-off top (drop-down landings only);
+- a flat landing (roughness 0, no lip) is one box, since geom count drives GPU memory;
+- flat_patches["far_edge"] is the point (x_land, size_y / 2, -drop): mjlab's generator turns
+  it into world coordinates per sub-terrain, as terrain.flat_patches["far_edge"][row, col, 0].
 
 All geometry is box geoms, so MuJoCo Warp and CPU MuJoCo collide with it identically.
 All randomness comes from the rng argument, so the same seed gives the same terrain.
@@ -14,12 +18,18 @@ All randomness comes from the rng argument, so the same seed gives the same terr
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Literal
 
 import mujoco
 import numpy as np
 
-from mjlab.terrains.terrain_generator import SubTerrainCfg, TerrainGeometry, TerrainOutput
+from mjlab.terrains.terrain_generator import (
+    FlatPatchSamplingCfg,
+    SubTerrainCfg,
+    TerrainGeometry,
+    TerrainOutput,
+)
 
 _TAKEOFF_RGBA = (0.55, 0.55, 0.55, 1.0)
 _PIT_RGBA = (0.15, 0.15, 0.15, 1.0)
@@ -59,6 +69,19 @@ class GapDropTerrainCfg(SubTerrainCfg):
     pit_depth: float = 2.0
     far_lip_height: float = 0.0
     """Height of a lip at the landing's near edge, above the nominal landing top."""
+    drop_mode: Literal["difficulty", "random"] = "difficulty"
+    """"difficulty": drop interpolated by difficulty. "random": drawn uniformly from drop_range
+    with rng, so a curriculum over difficulty raises the gap width alone."""
+    random_drop_max_by_difficulty: tuple[float, float] | None = None
+    """With drop_mode="random": the drop's upper bound, interpolated by difficulty, so the
+    curriculum's first levels have small drops too. None: the upper bound is drop_range[1]."""
+    min_landing_length: float = 3.0
+    """Least landing length past the far edge; robots must never reach the next patch."""
+    flat_patch_sampling: dict[str, FlatPatchSamplingCfg] | None = field(
+        default_factory=lambda: {"far_edge": FlatPatchSamplingCfg(num_patches=1)}
+    )
+    """Declares the far_edge marker so mjlab's generator allocates it. Not sampled: the
+    function returns the point itself."""
 
     def function(
         self, difficulty: float, spec: mujoco.MjSpec, rng: np.random.Generator
@@ -66,13 +89,28 @@ class GapDropTerrainCfg(SubTerrainCfg):
         body = spec.body("terrain")
         size_x, size_y = self.size
         w = _lerp(self.gap_width_range, difficulty)
-        drop = _lerp(self.drop_range, difficulty)
         r = _lerp(self.roughness_range, difficulty)
         x_land = self.takeoff_length + w
         if not (w > 0 and x_land < size_x):
             raise ValueError(f"gap width {w} leaves no landing in a {size_x} m terrain")
+        if size_x - x_land < self.min_landing_length:
+            raise ValueError(
+                f"landing length {size_x - x_land:.3f} m is below min_landing_length "
+                f"{self.min_landing_length} m"
+            )
+        if self.drop_mode == "random":
+            hi = self.drop_range[1]
+            if self.random_drop_max_by_difficulty is not None:
+                hi = min(hi, _lerp(self.random_drop_max_by_difficulty, difficulty))
+            drop = float(rng.uniform(self.drop_range[0], hi))
+        else:
+            drop = _lerp(self.drop_range, difficulty)
         if not (0 < drop - r and drop + r < self.pit_depth):
             raise ValueError(f"landing band [-{drop + r}, -{drop - r}] must lie in (-pit_depth, 0)")
+        if self.far_lip_height >= drop:
+            raise ValueError(
+                f"far lip top {-drop + self.far_lip_height:+.3f} m must stay below the take-off top"
+            )
 
         geoms: list[TerrainGeometry] = []
 
@@ -90,6 +128,13 @@ class GapDropTerrainCfg(SubTerrainCfg):
         # Pit floor under the gap.
         add_box(self.takeoff_length, x_land, 0.0, size_y,
                 -self.pit_depth, -self.pit_depth - _PIT_FLOOR_THICKNESS, _PIT_RGBA)
+
+        origin = np.array([self.takeoff_length - 0.5, size_y / 2, 0.0])
+        far_edge = {"far_edge": np.array([[x_land, size_y / 2, -drop]])}
+
+        if r == 0 and self.far_lip_height == 0:
+            add_box(x_land, size_x, 0.0, size_y, -drop, -self.pit_depth, _landing_rgba(0.5))
+            return TerrainOutput(origin=origin, geometries=geoms, flat_patches=far_edge)
 
         # Landing grid. The last row/column may be narrower than foothold_cell.
         cell = self.foothold_cell
@@ -111,5 +156,43 @@ class GapDropTerrainCfg(SubTerrainCfg):
                 t = 0.5 if r == 0 else (offsets[ix, iy] + r) / (2 * r)
                 add_box(x0, x1, y0, y1, top, -self.pit_depth, _landing_rgba(t))
 
-        origin = np.array([self.takeoff_length - 0.5, size_y / 2, 0.0])
-        return TerrainOutput(origin=origin, geometries=geoms)
+        return TerrainOutput(origin=origin, geometries=geoms, flat_patches=far_edge)
+
+
+@dataclass(kw_only=True)
+class FlatJumpTerrainCfg(SubTerrainCfg):
+    """Flat ground for learning to jump before any gap exists (Plan 2 Revision 1).
+
+    One box, top at z = 0, with the gap terrain's spawn origin. Its far_edge marker sits where a
+    gap of `virtual_gap_range` (interpolated by difficulty) would end, so the distance stage can
+    reuse the gap stage's target and landing logic with nothing to fall into.
+    """
+
+    size: tuple[float, float] = (8.0, 4.0)
+    takeoff_length: float = 3.0
+    virtual_gap_range: tuple[float, float] = (0.0, 1.5)
+    thickness: float = 1.0
+    flat_patch_sampling: dict[str, FlatPatchSamplingCfg] | None = field(
+        default_factory=lambda: {"far_edge": FlatPatchSamplingCfg(num_patches=1)}
+    )
+
+    def function(
+        self, difficulty: float, spec: mujoco.MjSpec, rng: np.random.Generator
+    ) -> TerrainOutput:
+        del rng
+        size_x, size_y = self.size
+        w = _lerp(self.virtual_gap_range, difficulty)
+        if not (0 <= w and self.takeoff_length + w < size_x):
+            raise ValueError(f"virtual gap {w} must lie on the {size_x} m terrain")
+        rgba = _TAKEOFF_RGBA
+        g = spec.body("terrain").add_geom(
+            type=mujoco.mjtGeom.mjGEOM_BOX,
+            size=[size_x / 2, size_y / 2, self.thickness / 2],
+            pos=[size_x / 2, size_y / 2, -self.thickness / 2],
+            rgba=rgba,
+        )
+        return TerrainOutput(
+            origin=np.array([self.takeoff_length - 0.5, size_y / 2, 0.0]),
+            geometries=[TerrainGeometry(geom=g, color=rgba)],
+            flat_patches={"far_edge": np.array([[self.takeoff_length + w, size_y / 2, 0.0]])},
+        )

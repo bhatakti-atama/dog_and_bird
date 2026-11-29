@@ -33,6 +33,15 @@ from pathlib import Path
 
 import numpy as np
 
+# The jump rules live in one standard-library module, shared with training and our evaluator.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from dogbird_training.jump_rules import (  # noqa: E402
+    STABLE_TIME_S,
+    UPRIGHT_MIN,
+    format_reasons,
+    is_failure_contact_geom,
+)
+
 PIE_ROOT = Path(__file__).resolve().parents[1] / "third_party" / "parkour_mjlab"
 PIE_SIM2SIM = PIE_ROOT / "deploy" / "pie" / "sim2sim"
 PIE_ONNX = PIE_ROOT / "logs" / "rsl_rl" / "go2_pie" / "policy.onnx"
@@ -43,21 +52,9 @@ START_BEFORE_EDGE = 1.0
 START_JITTER = 0.2
 COMMAND_SPEED = 1.0
 REACH_MARGIN = 0.25
-STABLE_TIME = 2.0
-UPRIGHT_MIN = 0.8
+STABLE_TIME = STABLE_TIME_S
 TIME_LIMIT = 8.0
 SCENE_RE = re.compile(r"gap_w(?P<w>[0-9.]+)_d(?P<d>[0-9.]+)\.xml$")
-_TRUNK_GEOM = re.compile(r"^(base\d+|[FR][LR]_hip)_collision$")
-_KNEE_GEOM = re.compile(r"^[FR][LR]_(thigh|calf1)_collision$")
-
-
-def is_failure_contact_geom(name: str) -> bool:
-    """Spec jump-failure rule: a trunk or knee geom touching the terrain fails the trial.
-
-    Trunk: base and hip collision geoms. Knee: thigh and upper-calf (calf1) geoms.
-    The lower shank (calf2) and the feet may touch the terrain.
-    """
-    return bool(_TRUNK_GEOM.match(name) or _KNEE_GEOM.match(name))
 
 
 def _import_pie():
@@ -188,10 +185,11 @@ def main() -> None:
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=["gap_width", "drop", "trials", "successes", "success_rate"])
+        writer = csv.DictWriter(f, fieldnames=["gap_width", "drop", "trials", "successes", "success_rate", "reasons"])
         writer.writeheader()
         for r in rows:
-            writer.writerow({k: r[k] for k in writer.fieldnames})
+            writer.writerow({**{k: r[k] for k in writer.fieldnames[:-1]},
+                             "reasons": format_reasons(r["reasons"])})
     for r in rows:
         print(f"w={r['gap_width']:.2f} d={r['drop']:.2f} "
               f"success={r['successes']}/{r['trials']} {r['reasons']}")

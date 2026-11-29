@@ -40,6 +40,7 @@ def group_for_joint(joint_name: str) -> str | None:
 class JointLimits:
     torque_nm: float
     range_deg: tuple[float, float]
+    velocity_rad_s: float
 
 
 @dataclass(frozen=True)
@@ -60,7 +61,12 @@ def _joint_limits(group: str, raw: dict | None) -> JointLimits:
     lo, hi = (float(v) for v in raw["range_deg"])
     if lo >= hi:
         raise ValueError(f"joint group '{group}': empty range_deg [{lo}, {hi}]")
-    return JointLimits(torque_nm=torque, range_deg=(lo, hi))
+    if raw.get("velocity_rad_s") is None:
+        raise ValueError(f"joint group '{group}': velocity_rad_s is missing")
+    velocity = float(raw["velocity_rad_s"])
+    if velocity <= 0:
+        raise ValueError(f"joint group '{group}': velocity_rad_s must be positive, got {velocity}")
+    return JointLimits(torque_nm=torque, range_deg=(lo, hi), velocity_rad_s=velocity)
 
 
 def load_robot_config(path: str | Path) -> RobotConfig:

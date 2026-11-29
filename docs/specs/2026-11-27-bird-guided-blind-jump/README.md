@@ -2,7 +2,7 @@
 
 Date: 2026-11-27
 
-Supersedes the project's original plan: a Gazebo-based stack with open decisions on flight stack, world, and localisation, since replaced by the repo [README](../../../../README.md). That plan's later ideas (general herding, VLM scouting) remain possible later work. Running jumps are this design's own next milestone.
+Supersedes the project's original plan: a Gazebo-based stack with open decisions on flight stack, world, and localisation, since replaced by the repo [README](../../../README.md). That plan's later ideas (general herding, VLM scouting) remain possible later work. Running jumps are this design's own next milestone.
 
 ## In one paragraph
 

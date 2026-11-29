@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-27
 - **Branch:** `plan-1/training-foundations`, merged into `main`
-- **Plan:** [Plan 1](../superpowers/plans/2026-11-27-plan-1-training-foundations.md)
+- **Plan:** [Plan 1](../plans/2026-11-27-plan-1-training-foundations.md)
 - **Verification record:** [docs/media/2026-11-27_plan-1-training-foundations_377cbde/](../media/2026-11-27_plan-1-training-foundations_377cbde/README.md) (PASS at `f511de2`, 28 tests; the suite has 30 since the 20 cm switch)
 - **Detailed measurements:** [training/README.md](../../training/README.md)
 
@@ -164,7 +164,7 @@ edge in runs that still finish.
 | --- | --- | --- | --- | --- |
 | 1 | `uv` not installed | Blocked setup | You installed it | Done |
 | 2 | torch download timed out | Setup failed once | Longer timeout, documented | Done |
-| 3 | Spec-sheet joint ranges ≠ Unitree's models | Planned stop point; a range test failed | You chose the URDF; config, tests, spec, plan and CLAUDE.md updated | Done |
+| 3 | Spec-sheet joint ranges ≠ Unitree's models | Planned stop point; a range test failed | You chose the URDF; config, tests, spec, plan and AGENTS.md updated | Done |
 | 4 | Out of GPU memory at 2048 and 1024 robots | Training capacity cut 4× | Measured the causes; switched to 20 cm boxes, so 1024 robots fit (7.0 GB) | Done. The rough-task setup cost is still untested |
 | 5 | PIE scoring rule stricter than the spec | Baseline slightly under-rated | Rule fixed and calibrated, sweep re-run, both results kept | Done |
 | 6 | README said the physics check covered edge contacts | Overclaim | Corrected; recorded as an open item | **Open:** edge test needed |
@@ -236,11 +236,11 @@ edge in runs that still finish.
 
 | Decision | Made by | Where it's recorded |
 | --- | --- | --- |
-| Joint ranges from Unitree's URDF | You | Spec `10-constraints-and-go2.md`, config, CLAUDE.md |
+| Joint ranges from Unitree's URDF | You | Spec `10-constraints-and-go2.md`, config, AGENTS.md |
 | 512 parallel robots as the default on gap terrain (superseded) | The plan's halving rule | `training/README.md` |
-| 20 cm landing boxes and 1024 parallel robots | You, after the memory and crash experiments | `training/experiments/`, `terrains.py`, CLAUDE.md |
+| 20 cm landing boxes and 1024 parallel robots | You, after the memory and crash experiments | `training/experiments/`, `terrains.py`, AGENTS.md |
 | Upstream crash report drafted but not filed | Waiting for you | `training/experiments/warp_crash/UPSTREAM_ISSUE_DRAFT.md` |
 | The spec's trunk-or-knee contact rule for scoring | Final review | `offshelf/pie_gap_sweep.py`, `training/README.md` |
 | The edge-strike physics check waits until before Plan 3 | Executor ruling | `training/README.md` open items |
-| Review media in git as a stand-in for CI artifacts | You | CLAUDE.md, `docs/media/` |
+| Review media in git as a stand-in for CI artifacts | You | AGENTS.md, `docs/media/` |
 | `main` created from the design branch | You | Git |

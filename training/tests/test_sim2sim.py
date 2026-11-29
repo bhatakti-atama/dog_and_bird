@@ -1,0 +1,180 @@
+"""Plan 2 Task 9: CPU MuJoCo ONNX runner tests and 2 cm Warp-vs-CPU trajectory parity check."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import asdict
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+
+from dogbird_training.scene_export import export_gap_scene
+from dogbird_training.sim2sim import CpuJumpRunner, dc_motor_torque
+
+_DOGBIRD_DATA = Path(os.environ.get("DOGBIRD_DATA", Path.home() / "dogbird_data"))
+GAP_V4_DIR = _DOGBIRD_DATA / "logs/rsl_rl/go2_stand_jump/gap_v4/2026-11-29_18-23-24_seg0"
+
+
+def test_dc_torque_matches_mjlab():
+    from mjlab.actuator.dc_actuator import dc_motor_clip
+    from mjlab.actuator.pd_actuator import pd_torque
+    from mjlab.actuator.actuator import ActuatorCmd
+
+    rng = np.random.default_rng(0)
+    for kp, kd, effort, vlim in ((20.0, 1.0, 23.5, 30.1), (40.0, 2.0, 45.0, 15.7)):
+        sat = 2.0 * effort
+        q = rng.uniform(-2.5, 2.5, size=(1000, 4))
+        qd = rng.uniform(-1.5 * vlim, 1.5 * vlim, size=(1000, 4))
+        qt = rng.uniform(-3.0, 3.0, size=(1000, 4))
+        got = dc_motor_torque(q, qd, qt, kp, kd, effort, vlim, sat)
+
+        cmd = ActuatorCmd(
+            position_target=torch.tensor(qt, dtype=torch.float32),
+            velocity_target=torch.zeros((1000, 4), dtype=torch.float32),
+            effort_target=torch.zeros((1000, 4), dtype=torch.float32),
+            pos=torch.tensor(q, dtype=torch.float32),
+            vel=torch.tensor(qd, dtype=torch.float32),
+        )
+        raw = pd_torque(torch.tensor(kp), torch.tensor(kd), cmd)
+        want = dc_motor_clip(
+            raw,
+            torch.full((1000, 4), sat),
+            torch.full((1000, 4), vlim),
+            torch.full((1000, 4), effort),
+            cmd.vel,
+        ).numpy()
+        assert np.max(np.abs(got - want)) < 1e-4
+
+
+@pytest.mark.gpu
+def test_onnx_matches_torch_policy():
+    ckpt = GAP_V4_DIR / "model_3999.pt"
+    onnx = GAP_V4_DIR / "policy.onnx"
+    if not (ckpt.exists() and onnx.exists()):
+        pytest.skip("gap_v4 checkpoint/onnx not present")
+    import onnxruntime as ort
+    from mjlab.envs import ManagerBasedRlEnv
+    from mjlab.rl import RslRlVecEnvWrapper
+    from src.tasks.velocity.rl import VelocityOnPolicyRunner
+    from dogbird_training.tasks.stand_jump import stand_jump_env_cfg, stand_jump_rl_cfg
+
+    cfg = stand_jump_env_cfg(play=True)
+    cfg.scene.num_envs = 1
+    env = ManagerBasedRlEnv(cfg, device="cuda")
+    try:
+        vec = RslRlVecEnvWrapper(env, clip_actions=stand_jump_rl_cfg().clip_actions)
+        runner = VelocityOnPolicyRunner(vec, asdict(stand_jump_rl_cfg()), log_dir=None, device="cuda")
+        runner.load(str(ckpt))
+        policy = runner.get_inference_policy(device="cuda")
+
+        obs_td, _ = vec.reset()
+        with torch.inference_mode():
+            torch_out = policy(obs_td).cpu().numpy()[0]
+
+        sess = ort.InferenceSession(str(onnx), providers=["CPUExecutionProvider"])
+        obs_np = obs_td["actor"].cpu().numpy().astype(np.float32)
+        onnx_out = sess.run(None, {sess.get_inputs()[0].name: obs_np})[0][0]
+        assert np.max(np.abs(onnx_out - torch_out)) < 1e-5
+    finally:
+        env.close()
+
+
+def _make_single_gap_warp_env(w: float, drop: float):
+    from dataclasses import replace
+    from mjlab.envs import ManagerBasedRlEnv
+    from mjlab.terrains.terrain_generator import TerrainGeneratorCfg
+    from dogbird_training.tasks.stand_jump import stand_jump_env_cfg, stand_jump_terrain
+
+    cfg = stand_jump_env_cfg(play=True)
+    cfg.scene.num_envs = 1
+    cfg.scene.terrain.terrain_generator = TerrainGeneratorCfg(
+        size=(8.0, 4.0),
+        num_rows=1,
+        num_cols=1,
+        border_width=2.0,
+        curriculum=False,
+        sub_terrains={
+            "gap_0": replace(
+                stand_jump_terrain(),
+                gap_width_range=(w, w),
+                drop_range=(drop, drop),
+                drop_mode="difficulty",
+                random_drop_max_by_difficulty=None,
+            )
+        },
+    )
+    for dr_key in ("foot_friction", "encoder_bias", "base_com"):
+        cfg.events.pop(dr_key, None)
+    # Use 0.205 m offset (not an exact 0.10 m seam) so Warp's raycast doesn't hit the x=3.30 box seam.
+    cfg.events["reset_base"].params["pose_range"] = {
+        "x": (0.205, 0.205), "y": (0.0, 0.0), "z": (0.0, 0.0), "yaw": (0.0, 0.0),
+    }
+    cfg.commands["jump"].hold_time_range = (0.2, 0.2)
+    cfg.commands["jump"].target_past_edge_range = (0.45, 0.45)
+    cfg.commands["jump"].target_lateral_range = (0.0, 0.0)
+    cfg.commands["jump"].target_yaw_range = (0.0, 0.0)
+    return ManagerBasedRlEnv(cfg, device="cuda")
+
+
+@pytest.mark.gpu
+def test_cpu_obs_and_trajectory_match_warp(tmp_path):
+    """2 cm STOP POINT: CPU ONNX runner must match Warp within 1e-3 obs at reset and < 2 cm over 1 s jump."""
+    ckpt = GAP_V4_DIR / "model_3999.pt"
+    onnx = GAP_V4_DIR / "policy.onnx"
+    if not (ckpt.exists() and onnx.exists()):
+        pytest.skip("gap_v4 checkpoint/onnx not present")
+
+    from mjlab.rl import RslRlVecEnvWrapper
+    from src.tasks.velocity.rl import VelocityOnPolicyRunner
+    from dogbird_training.tasks.stand_jump import stand_jump_rl_cfg
+
+    w, drop = 0.30, 0.15
+    scene_xml = export_gap_scene(w, drop, 0.0, seed=0, path=tmp_path / "gap_w0.30_d0.15.xml")
+    cpu = CpuJumpRunner(scene_xml, onnx)
+
+    env = _make_single_gap_warp_env(w, drop)
+    try:
+        vec = RslRlVecEnvWrapper(env, clip_actions=stand_jump_rl_cfg().clip_actions)
+        runner = VelocityOnPolicyRunner(vec, asdict(stand_jump_rl_cfg()), log_dir=None, device="cuda")
+        runner.load(str(ckpt))
+        policy = runner.get_inference_policy(device="cuda")
+
+        obs_td, _ = vec.reset()
+        term = env.command_manager.get_term("jump")
+        # Align CPU origin & target to exact local frame of the exported scene.
+        # In the exported scene, takeoff_length=3.0, size_y=4.0 -> origin=(2.5, 2.0, 0.0), far_edge=(3.30, 2.0, -0.15).
+        warp_origin = env.scene.env_origins[0].cpu().numpy()
+        warp_target = term.target_w[0].cpu().numpy()
+        rel_target = warp_target - warp_origin
+        cpu_origin = (2.5, 2.0, 0.0)
+        cpu_target = (cpu_origin[0] + float(rel_target[0]), cpu_origin[1] + float(rel_target[1]), float(rel_target[2]))
+        cpu_obs = cpu.reset(
+            base_xy_offset=(0.205, 0.0),
+            yaw=0.0,
+            hold_time=0.2,
+            target_world=cpu_target,
+            target_yaw=0.0,
+            origin=cpu_origin,
+        )
+
+        warp_obs = obs_td["actor"][0].cpu().numpy()
+        obs_diff = float(np.max(np.abs(cpu_obs - warp_obs)))
+        assert obs_diff < 1e-3, f"reset obs max diff {obs_diff:.6f} >= 1e-3"
+
+        # Step 0.2 s hold + 1.0 s jump = 60 control steps (1.2 s total).
+        max_pos_diff = 0.0
+        with torch.inference_mode():
+            for step in range(60):
+                cpu.step()
+                act_w = policy(obs_td)
+                obs_td, _, dones, _ = vec.step(act_w)
+                assert not dones.any(), f"Warp env terminated early at step {step}"
+                cpu_rel = cpu.data.qpos[:3] - np.array(cpu_origin)
+                warp_rel = env.scene["robot"].data.root_link_pos_w[0].cpu().numpy() - warp_origin
+                diff = float(np.linalg.norm(cpu_rel - warp_rel))
+                max_pos_diff = max(max_pos_diff, diff)
+        assert max_pos_diff < 0.02, f"STOP POINT: CPU vs Warp trajectory diverged by {max_pos_diff * 100:.2f} cm (> 2 cm)"
+    finally:
+        env.close()

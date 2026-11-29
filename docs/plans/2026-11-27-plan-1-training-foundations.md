@@ -1,8 +1,8 @@
 # Plan 1 of 7: Training Foundations Implementation Plan
 
-> **Status: executed** (2026-11-27 to 2026-11-28), natively with `superpowers:executing-plans`, on branch `plan-1/training-foundations`, merged into `main`. This file is the plan as written; deviations are marked "As executed" inline. Results, rulings and lessons: [training/README.md](../../../training/README.md) and [the lessons doc](../../lessons/2026-11-27-plan-1-training-foundations.md).
+> **Status: executed** (2026-11-27 to 2026-11-28), on branch `plan-1/training-foundations`, merged into `main`. This file is the plan as written; deviations are marked "As executed" inline. Results, rulings and lessons: [training/README.md](../../training/README.md) and [the lessons doc](../lessons/2026-11-27-plan-1-training-foundations.md).
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For Antigravity:** Use the `.agents/skills/execute-plan` skill (with `update_steps` and `invoke_subagent`) to implement plans task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A working, isolated training environment where a Go2 trains in mjlab on our own gap-and-drop terrain, with the robot's real-world limits enforced from a single config file.
 
@@ -14,7 +14,7 @@ The robot's limits live in one YAML file at the repo root (`config/robots/go2_ed
 
 **Tech Stack:** Python 3.11 (uv), mjlab 1.6.0, MuJoCo 3.11.0, MuJoCo Warp 3.11.0, RSL-RL 5.4.2, PyTorch 2.9.1, pytest, PyYAML.
 
-**Spec:** [docs/superpowers/specs/2026-11-27-bird-guided-blind-jump/](../specs/2026-11-27-bird-guided-blind-jump/README.md). The tasks argue mainly from `10-constraints-and-go2.md`, `06-dog-control.md`, `09-world-and-knowledge.md`, and `11-hardware-and-running.md`.
+**Spec:** [docs/specs/2026-11-27-bird-guided-blind-jump/](../specs/2026-11-27-bird-guided-blind-jump/README.md). The tasks argue mainly from `10-constraints-and-go2.md`, `06-dog-control.md`, `09-world-and-knowledge.md`, and `11-hardware-and-running.md`.
 
 **Plan series** (by delivery stage; see the spec's `14-delivery-stages.md`):
 

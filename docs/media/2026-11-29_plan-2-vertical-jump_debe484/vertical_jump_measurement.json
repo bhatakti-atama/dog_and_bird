@@ -1,0 +1,13 @@
+{
+  "checkpoint": "/home/bhatakti_atama/dogbird_data/logs/rsl_rl/go2_jump_vertical/vertical_v12/2026-11-28_22-41-36_seg0/model_799.pt",
+  "trials": 1024,
+  "landed_rate": 1.0,
+  "success_rate": 0.9951171875,
+  "peak_rise_m": {
+    "mean": 0.25322937965393066,
+    "median": 0.25625088810920715,
+    "p90": 0.2712612450122833,
+    "max": 0.2885584831237793,
+    "mean_successful": 0.25327202677726746
+  }
+}

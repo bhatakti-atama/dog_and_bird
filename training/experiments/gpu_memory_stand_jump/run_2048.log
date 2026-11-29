@@ -1,0 +1,282 @@
+/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mujoco_warp/_src/io.py:713: UserWarning: MULTICCD is enabled, but the scene contains CCD pairs without multicontact support: [('CYLINDER', 'BOX')]. At most 1 contact will be generated for these pairs.
+  warnings.warn(
+[INFO] Training with: device=cuda:0, seed=42, rank=0
+[INFO] Logging experiment in directory: /home/bhatakti_atama/dogbird_data/logs/rsl_rl/go2_stand_jump/2026-11-28_17-50-29
+Setting seed: 42
+Warp 1.19.0 initialized:
+   CUDA Toolkit 13.4, Driver 13.2
+   Devices:
+     "cpu"      : "x86_64"
+     "cuda:0"   : "NVIDIA GeForce RTX 3080" (10 GiB, sm_86, mempool enabled)
+   Kernel cache:
+     /home/bhatakti_atama/.cache/warp/1.19.0
+Module mujoco_warp._src.smooth e32b4e8 load on device 'cuda:0' took 0.63 ms  (cached)
+Module _nxn_broadphase__locals__kernel_8e6bae75 8e6bae7 load on device 'cuda:0' took 0.40 ms  (cached)
+Module ccd_kernel_builder__locals__ccd_kernel_e33fa0a1 e33fa0a load on device 'cuda:0' took 0.45 ms  (cached)
+Module ccd_kernel_builder__locals__ccd_kernel_e33fa0a1 91d6340 load on device 'cuda:0' took 0.39 ms  (cached)
+Module ccd_kernel_builder__locals__ccd_kernel_9cff7e68 9cff7e6 load on device 'cuda:0' took 0.44 ms  (cached)
+Module ccd_kernel_builder__locals__ccd_kernel_9cff7e68 620ac93 load on device 'cuda:0' took 0.41 ms  (cached)
+Module _primitive_narrowphase__locals__primitive_narrowphase_88a5fa87 88a5fa8 load on device 'cuda:0' took 0.47 ms  (cached)
+Module mujoco_warp._src.constraint d81df1c load on device 'cuda:0' took 0.32 ms  (cached)
+Module _friction_dof__locals__kernel_98f73a3f 98f73a3 load on device 'cuda:0' took 0.38 ms  (cached)
+Module _limit_slide_hinge__locals__kernel_7aedeb47 7aedeb4 load on device 'cuda:0' took 0.33 ms  (cached)
+Module _efc_contact_init__locals__kernel_8be8f60a 8be8f60 load on device 'cuda:0' took 0.34 ms  (cached)
+Module _efc_contact_jac_dense__locals__kernel_e67927b6 df14a28 load on device 'cuda:0' took 0.35 ms  (cached)
+Module _efc_contact_update__locals__kernel_562bfe50 562bfe5 load on device 'cuda:0' took 0.32 ms  (cached)
+Module mujoco_warp._src.forward be54cd7 load on device 'cuda:0' took 0.35 ms  (cached)
+Module mujoco_warp._src.passive dc2a9f0 load on device 'cuda:0' took 0.35 ms  (cached)
+Module mujoco_warp._src.sensor 1732059 load on device 'cuda:0' took 0.49 ms  (cached)
+Module mujoco_warp._src.forward 1d3533c load on device 'cuda:0' took 0.35 ms  (cached)
+Module _qfrc_smooth__locals__kernel_4258d405 4258d40 load on device 'cuda:0' took 0.29 ms  (cached)
+Module mujoco_warp._src.support 9814593 load on device 'cuda:0' took 0.31 ms  (cached)
+Module _tile_cholesky_factorize_solve_block__locals__kernel_c6333a70 d797617 load on device 'cuda:0' took 18.98 ms  (cached)
+Module _solve_init_dof__locals__kernel_862a1917 862a191 load on device 'cuda:0' took 0.44 ms  (cached)
+Module mujoco_warp._src.solver 339c2f5 load on device 'cuda:0' took 0.49 ms  (cached)
+Module _solve_init_jaref_kernel__locals__kernel_91f9fff1 91f9fff load on device 'cuda:0' took 0.37 ms  (cached)
+Module mul_m_kernel__locals___mul_m_972d9bf0 972d9bf load on device 'cuda:0' took 0.32 ms  (cached)
+Module _update_constraint_efc__locals__kernel_98654588 9865458 load on device 'cuda:0' took 0.32 ms  (cached)
+Module _update_constraint_init_qfrc_constraint_dense__locals__kernel_cdb78c33 cdb78c3 load on device 'cuda:0' took 0.32 ms  (cached)
+Module _update_gradient_zero_grad_dot__locals__kernel_871f7ea5 871f7ea load on device 'cuda:0' took 0.31 ms  (cached)
+Module _update_gradient_grad__locals__kernel_1708178a 1708178 load on device 'cuda:0' took 0.29 ms  (cached)
+Module _update_gradient_JTDAJ_dense_tiled__locals__kernel_eeb86324 5efeaa1 load on device 'cuda:0' took 0.78 ms  (cached)
+Module _update_gradient_cholesky__locals__kernel_0747fda0 49b9281 load on device 'cuda:0' took 22.07 ms  (cached)
+Module _linesearch_iterative_kernel__locals__kernel_2951a56e 2d6664f load on device 'cuda:0' took 0.50 ms  (cached)
+Module _update_constraint_efc__locals__kernel_c18ef340 c18ef34 load on device 'cuda:0' took 0.33 ms  (cached)
+Module _update_constraint_init_qfrc_constraint_dense__locals__kernel_4edec700 4edec70 load on device 'cuda:0' took 0.31 ms  (cached)
+Module _update_gradient_zero_grad_dot__locals__kernel_961dae49 961dae4 load on device 'cuda:0' took 0.29 ms  (cached)
+Module _update_gradient_grad__locals__kernel_8b0d091d 8b0d091 load on device 'cuda:0' took 0.29 ms  (cached)
+Module _update_gradient_cholesky__locals__kernel_0e44d788 1a30531 load on device 'cuda:0' took 31.93 ms  (cached)
+Module _contact_sort__locals__contact_sort_51c1fce6 9fb342c load on device 'cuda:0' took 0.56 ms  (cached)
+Module mujoco_warp._src.derivative 3dc8889 load on device 'cuda:0' took 0.41 ms  (cached)
+Module _next_time_builder__locals___next_time_0a0c2660 0a0c266 load on device 'cuda:0' took 0.32 ms  (cached)
+Module reset_data__locals__reset_xfrc_applied_67d781b3 67d781b load on device 'cuda:0' took 0.36 ms  (cached)
+Module reset_data__locals__reset_M_b85ae5c6 b85ae5c load on device 'cuda:0' took 0.29 ms  (cached)
+Module reset_data__locals__reset_mocap_4a02d0ee 4a02d0e load on device 'cuda:0' took 0.34 ms  (cached)
+Module reset_data__locals__reset_contact_73dd9a4c 73dd9a4 load on device 'cuda:0' took 0.41 ms  (cached)
+Module reset_data__locals__reset_sleep_6f87d6aa 6f87d6a load on device 'cuda:0' took 0.52 ms  (cached)
+Module reset_data__locals__reset_nworld_6bf0ac6b 6bf0ac6 load on device 'cuda:0' took 0.61 ms  (cached)
+Module mujoco_warp._src.render_util 8734dbe load on device 'cuda:0' took 0.46 ms  (cached)
+Module mujoco_warp._src.bvh 057526e load on device 'cuda:0' took 0.48 ms  (cached)
+Module mujoco_warp._src.ray 3d99f14 load on device 'cuda:0' took 0.45 ms  (cached)
+
++---------------------------------+
+|         Base Environment        |
++------------------------+--------+
+| Property               | Value  |
++------------------------+--------+
+| Number of environments | 2048   |
+| Environment device     | cuda:0 |
+| Environment seed       | 42     |
+| Physics step-size      | 0.005  |
+| Environment step-size  | 0.02   |
++------------------------+--------+
+
+[INFO] <EventManager> contains 2 active terms.
++-------------------------------------+
+| Active Event Terms in Mode: 'reset' |
++--------+----------------------------+
+| Index  | Name                       |
++--------+----------------------------+
+|   0    | reset_base                 |
+|   1    | reset_robot_joints         |
++--------+----------------------------+
++---------------------------------------+
+| Active Event Terms in Mode: 'startup' |
++-----------+---------------------------+
+|   Index   | Name                      |
++-----------+---------------------------+
+|     0     | foot_friction             |
+|     1     | encoder_bias              |
+|     2     | base_com                  |
++-----------+---------------------------+
++-----------------------------+
+| Domain Randomization Fields |
++-------+---------------------+
+| Index | Field Name          |
++-------+---------------------+
+|   0   | geom_friction       |
+|   1   | body_ipos           |
+|   2   | body_subtreemass    |
+|   3   | dof_invweight0      |
+|   4   | body_invweight0     |
+|   5   | tendon_length0      |
+|   6   | tendon_invweight0   |
+|   7   | actuator_acc0       |
++-------+---------------------+
+
+Module repeat_array_kernel_64344f6c 0d2b4d2 load on device 'cuda:0' took 0.36 ms  (cached)
+Module repeat_array_kernel_64344f6c 1bbf2cb load on device 'cuda:0' took 0.34 ms  (cached)
+Module repeat_array_kernel_64344f6c fff5561 load on device 'cuda:0' took 0.31 ms  (cached)
+[INFO] <CommandManager> contains 1 active terms.
++----------------------------+
+|    Active Command Terms    |
++-------+------+-------------+
+| Index | Name |     Type    |
++-------+------+-------------+
+|   0   | jump | JumpCommand |
++-------+------+-------------+
+
+[INFO] <ActionManager> contains 1 active terms.
++---------------------------------+
+| Active Action Terms (shape: 12) |
++-------+-----------+-------------+
+| Index | Name      |   Dimension |
++-------+-----------+-------------+
+|   0   | joint_pos |          12 |
++-------+-----------+-------------+
+
+[INFO] <ObservationManager> contains 2 groups.
++------------------------------------------------------------+
+| Active Observation Terms in Group: 'actor' (shape: (596,)) |
++----------+----------------------------------+--------------+
+|  Index   | Name                             |    Shape     |
++----------+----------------------------------+--------------+
+|    0     | base_ang_vel                     |     (3,)     |
+|    1     | projected_gravity                |     (3,)     |
+|    2     | jump_command                     |     (4,)     |
+|    3     | joint_pos                        |    (12,)     |
+|    4     | joint_vel                        |    (12,)     |
+|    5     | actions                          |    (12,)     |
+|    6     | height_grid                      |    (275,)    |
+|    7     | height_uncertainty               |    (275,)    |
++----------+----------------------------------+--------------+
++-------------------------------------------------------------+
+| Active Observation Terms in Group: 'critic' (shape: (605,)) |
++-----------+----------------------------------+--------------+
+|   Index   | Name                             |    Shape     |
++-----------+----------------------------------+--------------+
+|     0     | base_ang_vel                     |     (3,)     |
+|     1     | projected_gravity                |     (3,)     |
+|     2     | jump_command                     |     (4,)     |
+|     3     | joint_pos                        |    (12,)     |
+|     4     | joint_vel                        |    (12,)     |
+|     5     | actions                          |    (12,)     |
+|     6     | height_grid                      |    (275,)    |
+|     7     | height_uncertainty               |    (275,)    |
+|     8     | base_lin_vel                     |     (3,)     |
+|     9     | foot_contact                     |     (4,)     |
+|     10    | gap_geometry                     |     (2,)     |
++-----------+----------------------------------+--------------+
+Warp CUDA error 2: out of memory (in function wp_cuda_graph_launch, /builds/omniverse/warp/warp/native/warp.cu:4533)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "<frozen runpy>", line 291, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "scripts/train.py", line 227, in <module>
+    main()
+  File "scripts/train.py", line 223, in main
+    launch_training(task_id=chosen_task, args=args)
+  File "scripts/train.py", line 173, in launch_training
+    run_train(task_id, args, log_dir, resume_path)
+  File "scripts/train.py", line 137, in run_train
+    runner.learn(
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/rsl_rl/runners/on_policy_runner.py", line 87, in learn
+    obs, rewards, dones, extras = self.env.step(actions.to(self.env.device))
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mjlab/rl/vecenv_wrapper.py", line 77, in step
+    obs_dict, rew, terminated, truncated, extras = self.env.step(actions)
+                                                   ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mjlab/envs/manager_based_rl_env.py", line 441, in step
+    self.sim.step()
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/mjlab/sim/sim.py", line 496, in step
+    wp.capture_launch(self.step_graph)
+  File "/home/bhatakti_atama/projects/ros_projects/dog_and_bird/training/.venv/lib/python3.11/site-packages/warp/_src/context.py", line 14411, in capture_launch
+    raise RuntimeError(f"Graph launch error: {runtime.get_error_string()}")
+RuntimeError: Graph launch error: Warp CUDA error 2: out of memory (in function wp_cuda_graph_launch, /builds/omniverse/warp/warp/native/warp.cu:4533)
+
+[INFO] <TerminationManager> contains 5 active terms.
++------------------------------------+
+|      Active Termination Terms      |
++-------+-----------------+----------+
+| Index | Name            | Time Out |
++-------+-----------------+----------+
+|   0   | time_out        |   True   |
+|   1   | failure_contact |  False   |
+|   2   | moved_before_go |  False   |
+|   3   | fell_over       |  False   |
+|   4   | out_of_bounds   |  False   |
++-------+-----------------+----------+
+
+[INFO] <RewardManager> contains 1 active terms.
++--------------------------------+
+|      Active Reward Terms       |
++-------+---------------+--------+
+| Index | Name          | Weight |
++-------+---------------+--------+
+|   0   | is_terminated | -200.0 |
++-------+---------------+--------+
+
+[INFO] <NullCurriculumManager> (inactive)
+[INFO] <MetricsManager> contains 1 active terms.
++-------------------------+
+|   Active Metrics Terms  |
++-------+-----------------+
+| Index | Name            |
++-------+-----------------+
+|   0   | mean_action_acc |
++-------+-----------------+
+
+[INFO] <NullRecorderManager> (inactive)
+Module mujoco_warp._src.io cb9d06d load on device 'cuda:0' took 0.68 ms  (cached)
+Module _tile_cholesky_factorize_block__locals__kernel_c65d824f e18da83 load on device 'cuda:0' took 20.80 ms  (cached)
+Module _tile_cholesky_solve_block__locals__kernel_2b5f8f40 8bd3d02 load on device 'cuda:0' took 21.16 ms  (cached)
+--------------------------------------------------------------------------------
+Resolved observation sets: 
+	 actor :  ('actor',)
+	 critic :  ('critic',)
+--------------------------------------------------------------------------------
+Actor Model: MLPModel(
+  (obs_normalizer): EmpiricalNormalization()
+  (distribution): GaussianDistribution()
+  (mlp): MLP(
+    (0): Linear(in_features=596, out_features=512, bias=True)
+    (1): ELU(alpha=1.0)
+    (2): Linear(in_features=512, out_features=256, bias=True)
+    (3): ELU(alpha=1.0)
+    (4): Linear(in_features=256, out_features=128, bias=True)
+    (5): ELU(alpha=1.0)
+    (6): Linear(in_features=128, out_features=12, bias=True)
+  )
+)
+Critic Model: MLPModel(
+  (obs_normalizer): EmpiricalNormalization()
+  (mlp): MLP(
+    (0): Linear(in_features=605, out_features=512, bias=True)
+    (1): ELU(alpha=1.0)
+    (2): Linear(in_features=512, out_features=256, bias=True)
+    (3): ELU(alpha=1.0)
+    (4): Linear(in_features=256, out_features=128, bias=True)
+    (5): ELU(alpha=1.0)
+    (6): Linear(in_features=128, out_features=1, bias=True)
+  )
+)
+Storing git diff for 'dog_and_bird' in: /home/bhatakti_atama/dogbird_data/logs/rsl_rl/go2_stand_jump/2026-11-28_17-50-29/git/dog_and_bird.diff
+Storing git diff for 'unitree_rl_mjlab' in: /home/bhatakti_atama/dogbird_data/logs/rsl_rl/go2_stand_jump/2026-11-28_17-50-29/git/unitree_rl_mjlab.diff
+################################################################################
+[1m                            Learning iteration 0/50                             [0m 
+
+                            Total steps: 49152 
+                       Steps per second: 30112 
+                        Collection time: 1.301s 
+                          Learning time: 0.331s 
+                        Mean value loss: 1.2697
+                    Mean surrogate loss: 0.0064
+                      Mean entropy loss: 17.0605
+                            Mean reward: -3.52
+                    Mean episode length: 23.52
+                        Mean action std: 1.00
+          Episode_Termination/fell_over: 0.0000
+                    Metrics/jump/landed: 0.0000
+    Episode_Termination/failure_contact: 21.4583
+    Episode_Termination/moved_before_go: 0.6667
+      Episode_Termination/out_of_bounds: 0.0000
+           Episode_Reward/is_terminated: -0.3270
+           Episode_Termination/time_out: 6.5417
+        Episode_Metrics/mean_action_acc: 1.7320
+              Metrics/jump/jump_success: 0.0000
+--------------------------------------------------------------------------------
+                         Iteration time: 1.63s
+                           Time elapsed: 0:00:01
+                                    ETA: 0:01:19
+

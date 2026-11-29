@@ -150,8 +150,8 @@ commanded 1.0 m/s. Results in `$DOGBIRD_DATA/offshelf/pie_gap_sweep.csv`.
 
 The failure-contact rule is the spec's ("no trunk or knee contact"). Trunk means the base and
 hip collision geoms; knee means the thigh and upper-calf (`calf1`) geoms. It is coded once, in
-`is_failure_contact_geom` in `offshelf/pie_gap_sweep.py`, and pinned by
-`tests/test_pie_contact_rule.py`. **Plan 2's evaluation must use the same function**, so its
+`is_failure_contact_geom` in `dogbird_training/jump_rules.py`, and pinned by
+`tests/test_jump_rules.py`. **Plan 2's evaluation uses the same function**, so its
 numbers compare like for like. The lower shank (`calf2`) and the feet may touch the terrain:
 on PIE's own stairs, `calf2` brushes a stair nosing in runs that still complete the course.
 
@@ -177,6 +177,97 @@ help because the body falls clear of the landing's near edge.
 This is an upper reference: PIE has a run-up (walking at 1 m/s), while our target is a
 standing jump. Nothing PIE achieves here covers the design's 0.4–0.8 m gaps, which is the
 evidence that we need to train our own jump policy (Plan 2).
+
+## Stand-jump task: GPU memory (Plan 2, Task 4)
+
+`DogBird-GO2-StandJump` initially defaulted to **`num_envs = 1024`** with Unitree's rough-task
+buffer settings (`njmax = 1500`, `ccd_iterations = 500`): 6.1 GB peak for the whole card,
+0.39 s per iteration; 2048 ran out of memory. Details:
+[experiments/gpu_memory_stand_jump/README.md](experiments/gpu_memory_stand_jump/README.md).
+
+Because Plan 2's terrains use only 1–3 boxes per sub-terrain, switching `stand_jump.py` to
+Unitree's flat-task settings (`njmax = 300`, `ccd_iterations = 50`, `contact_sensor_maxmatch = 64`)
+reduced memory enough to run **`num_envs = 4096`** on the RTX 3080 (measured 2026-11-28,
+`nefc = 8/300`, `nacon = 6651/196608`, 2010 MiB desktop baseline):
+
+| num_envs | njmax | Peak GPU memory (whole card) | Mean iteration time | Throughput |
+| --- | --- | --- | --- | --- |
+| 1024 | 1500 | 6104 MiB | 0.388 s | ~63k steps/s |
+| 2048 | 300 | 4196 MiB | 0.593 s | 82,956 steps/s |
+| **4096** | **300** | **5894 MiB** | **0.848 s (0.61 s in `vertical_v5`)** | **115,973–160,384 steps/s** |
+
+Plan 5's 20 cm rough-cell landings must re-check `njmax` and `num_envs`.
+
+With zero actions the Go2 sags from 0.32 m to about 0.23 m and creeps about 13 cm, with
+Unitree's position actuators and with our DC motors alike (checked 2026-11-28): Unitree's PD
+gains don't hold the default pose on their own. A policy compensates; until it does,
+`moved_before_go` and `failure_contact` end most zero-action episodes, as they should.
+
+## Stand-jump rewards: tuning record (Plan 2, Task 5)
+
+Every weight change, with its reason. **mjlab multiplies every reward by the step (0.02 s)**
+(`mjlab/managers/reward_manager.py:39`), so a weight `w` on a one-off event is worth
+`0.02 w`, and a termination at −200 costs −4. The contact rule and the limits are never
+touched to help learning.
+
+| Check (500 iterations, 1024 envs) | Change | Result |
+| --- | --- | --- |
+| 1 | Plan's starting weights | Stands still all episode: every episode times out, nothing lands. Progress shaping is weak (the Dog stands ~1 m from the target) against −4 for any failure |
+| 2 | + `toward_target` (+1.0: base speed toward the target, 0–1.5 m/s, after go, before landing); `is_terminated` −200 → −50; `landed` 20 → 50 | Ends every episode in ~7 steps by `failure_contact`: with per-step penalties, dying early beat living |
+| 3 | `is_terminated` back to −200 | Stands still again |
+| 4 | `landed` 50 → 1500 (+30 one-off, after finding the dt scaling) | Stands still; no robot ever lands, so the bonus is never seen |
+| 5 | Terrain: random drop's ceiling grows with difficulty, 0.10 m at level 0 to 0.40 m at the top (`random_drop_max_by_difficulty`) | Still no landings in 500 iterations; `toward_target` rising slowly (0.057 → 0.091) |
+| 6 | 2000 iterations of check 5 | Stopped at 1140: still no landings; `toward_target` flat at ~0.09 |
+| 7 | Action scale 0.25 → 0.5 (a jump needs ~0.8 rad of knee extension, an action of ~3 at 0.25); + `flight` (+5: all four feet off the ground after go, before landing) | Every episode ends in ~7 steps by `failure_contact`: per-step penalties again made dying early pay |
+| 8 | + `alive` (+2 per second) | Episodes survive (~200 steps) but the policy hops in place to farm `flight`; nothing lands |
+| 9 | `flight` weighted by speed toward the target; 1000 iterations | No landings. Video: the Dog leans its body over the edge to raise `target_progress` and never commits: any real attempt risks a knee touch (−4 plus the lost `alive` reward) |
+
+**Outcome (user decision, 2026-11-28):** learning the jump and the gap at once doesn't work: the
+edge makes every attempt dangerous, so the policy never practises jumping. Training is now
+staged: a vertical jump on flat ground, then a broad jump on flat ground, then the gap, each
+stage warm-starting the next (same network inputs and outputs throughout). See Plan 2's
+"Revision 1".
+
+## Staged training record (Plan 2 Revision 1, Task 7)
+
+| Run | Stage | Change | Result |
+| --- | --- | --- | --- |
+| vertical_v1 | Vertical, 1000 iterations | Starting weights (`air_height` +50, fixed `landed` +30 after any flight phase) | Reward hack: `jump_success` 0.85 and `landed` 0.97, but `peak_height` 3 mm. A brief loss of foot contact counted as flight, and the fixed bonus paid for it |
+| vertical_v2 | Vertical, 1000 iterations | A landing needs ≥ 5 cm of base rise first (`min_flight_rise`, both flat stages); the vertical landing bonus scales with the peak rise (`landed_height`, 0.30 m → +30) | **Real jumps.** Mean peak base rise 0.15–0.18 m from iteration 400; `landed` 0.92, `jump_success` 0.77 at iteration 999. Checkpoint `go2_jump_vertical/vertical_v2/.../model_999.pt` |
+| vertical_v2, measured | 1024 trials, deterministic (media `docs/media/2026-11-28_plan-2-vertical-jump_1af5b02/`) | — | Mean peak rise 14.7 cm, max 20.1 cm, all landed; but it **keeps hopping and turning** after landing. The logged success was wrong: "stable" only checked uprightness |
+| vertical_v3 | Vertical, 1000 iterations | Stable = upright throughout, and after 0.5 s to absorb the impact, all four feet down and base < 0.3 m/s (`jump_rules.SETTLE_TIME_S`, `STILL_SPEED_MAX`); + `settle` (−1: base motion after landing) | **Collapsed:** episodes end in ~0.56 s (moving before go, falls, knee touches), nothing lands. The squared-speed penalty after landing made ending the episode cheaper than landing |
+| vertical_v4 | Vertical, 1000 iterations, **from vertical_v2** | `settle` becomes bounded and positive: +2 × exp(−(\|v\|² + ¼\|ω\|²)/0.25) after landing | Jumps and lands (`landed` 0.95–0.99, peak rise 0.11–0.15 m) but **`jump_success` exactly 0 for all 1000 iterations**; `settle` earns ~0.1 of its 2.0 per second, so the Dog is still moving after landing |
+| vertical_v5 | Vertical, 600 iterations, **from scratch** (4096 envs) | `clip_actions = 6.0`; `hold_still` drops joint-pose penalty; `at_target` requires `feet_down` and `ang_vel < 0.5`; `settle` 2 → 4; `JumpCommand` tracks continuous `stable_since` (no one-step bounce latch); `njmax = 300`, `ccd_iterations = 50`, `num_envs = 4096` | 59M steps in 6m 04s (`160k steps/s`). 1024 trials, deterministic (`docs/media/2026-11-28_plan-2-vertical-jump_ef1be4e/`): `landed` **100%**, **mean peak rise 20.9 cm (max 34.7 cm)**, `jump_success` **1.1%** (`mean_successful` 22.7 cm); most trials still bounce or drift (`entropy_coef = 0.01` pushed `action std` to 1.48 and `settle` saturates near 0) |
+| vertical_v6 | Vertical, 600 iterations, **from scratch** (4096 envs) | Stability reward pack (`settle = 6.0` multi-scale, `stand_pose = 2.0`, `post_land_target = 6.0`, `at_target = 4.0`, `success_bonus = 2000.0`, `alive = 0.5`, `upright = −2.0`, `body_ang_vel = −0.05`, `landed_height = 2500.0`) + `entropy_coef = 0.002` | Collapsed to standing still (`Mean action std` 0.02, `peak_height` 0.0000): `entropy_coef = 0.002` decayed exploration before a cold policy cleared `min_flight_rise = 0.05` |
+| vertical_v7 | Vertical, 600 iterations, **from vertical_v5** (4096 envs) | Same stability reward pack + `entropy_coef = 0.002`, warm-started via `make_init_checkpoint` from `vertical_v5/model_599.pt` | In 6m 21s: `landed` **100%**, peak 22.7 cm (max 26.8 cm), dead-still landing (`lin` 0.001 m/s, `ang` 0.002 rad/s, `all4` 1.00); `succ` **0.11** only because landing distance (`0.231 m` mean) exceeded `0.15 m` tolerance before `post_land_target` finished converging |
+| vertical_v8 | Vertical, 600 iterations, **from vertical_v7** (4096 envs) | Continued 600 iterations with the same stability rewards (`6m 10s`) | **1024 trials, deterministic (`docs/media/2026-11-28_plan-2-vertical-jump_7c78f49/`):** `landed` **100.0%**, `jump_success` **98.6%**, **mean peak rise 31.2 cm (median 31.7 cm, max 34.7 cm)**, mean final distance **4.9 cm** (`p90` 6.4 cm), `lin` 0.004 m/s, `ang` 0.032 rad/s; legs still crooked (`lr_rms ≈ 2.1`) |
+| vertical_v9 | Vertical, 600 iterations, **from vertical_v8** (4096 envs) | + `leg_symmetry = 3.5` (L–R mirror sync), `hip_neutral = 2.0`, `stand_pose = 4.0` (multi-scale, `fine_std = 0.28 rad` for rough-cell slack, active pre-`go` and post-land), `body_ang_vel = -0.10`, `action_rate_l2 = -0.08` (`6m 18s`) | `landed` **100%**, peak 28.7 cm; pre-jump `lr_rms` cut `2.1 → 0.59`, landed `2.07 → 1.16`, `hip_neutral` single-scale flat at `0.12` |
+| vertical_v10 | Vertical, 1000 iterations, **from vertical_v9** (4096 envs) | Multi-scale `hip_neutral = 2.5`; `stand_pose = 6.0`; `leg_symmetry = 5.0` (`10m 27s`) | **1024 trials, deterministic:** `landed` **100.0%**, `jump_success` **94.73%**, peak **21.7 cm** (max 28.0 cm), pre-jump `lr_rms` **0.41**; inherited rear-leg split persisted because `distribution.std_param` on individual joints had decayed to `0.0072` |
+| vertical_v11 | Vertical, 800 iterations, **from scratch** (4096 envs) | `entropy_coef = 0.0045` (`8m 23s`) | Perfect symmetry (`leg_symmetry` 4.93/5.0, `hip_neutral` 2.48/2.5) at `std = 0.23`, but stayed grounded (`peak_height = 0.0001`): never cleared `min_flight_rise = 0.05` |
+| vertical_v12 | Vertical, 800 iterations, **from vertical_v10** (4096 envs) | `make_init_checkpoint` clamps `distribution.std_param >= 0.35`; `entropy_coef = 0.003` (`8m 37s`) | **1024 trials, deterministic:** `landed` **100.0%**, `jump_success` **99.5%**, **mean peak rise 25.3 cm (median 25.6 cm, p90 27.1 cm, max 28.9 cm)**, pre-jump/air `lr_rms` **0.287 / 0.303**. Checkpoint `go2_jump_vertical/vertical_v12/2026-11-28_22-41-36_seg0/model_799.pt` |
+| distance_v5 | Distance, 1000 iterations, **from vertical_v12** (4096 envs) | Flat-top FOC/PMSM curve (`saturation_effort = 2 * torque_nm`), `soft_joint_pos_limit_factor = 0.98`, RSL-RL left–right mirror symmetry (`use_data_augmentation=True, use_mirror_loss=True`), removed `leg_symmetry`/`hip_neutral` reward bloat, `nconmax=24`, `num_cols=1` (`17m 00s`, 0 crashes) | **1024 trials, deterministic (`docs/media/2026-11-29_plan-2-distance-jump_e639001/`):** `landed` **95.3%**, flat-rule `jump_success` **94.3%**, airborne `lr_rms` **0.060 rad** (~5× cleaner than `v12`), `joint_pos_limits` `-0.037` (43× lower). Bounded across solid virtual gap (`virtual_gap_touch_rate = 80.9%`) |
+| gap_v1 / gap_v2 | Gap, 1000 iters each (4096 envs) | `gap_v1` (from `distance_v5`, `action_rate_l2=-0.05`): exposed oscillation hack on positive-only `toward_target`/`flight`. `gap_v2` (from `vertical_v12`): replaced with high-water-mark `best_progress`/`air_progress` | `gap_v2` eliminated oscillation hack, but 57/64 died by 0-N `failure_contact` at `dx = 0.08 m` on takeoff platform (`spawn_before_edge = 0.50 m`) |
+| gap_v3 | Gap-Soft, 3000 iterations, **from vertical_v12** (4096 envs) | `0.30 m ± 0.08 m` takeoff spawn; `DogBird-GO2-StandJump-Soft` (`-50.0` contact penalty + `in_pit` termination, strict 0-N `jump_success` & curriculum) (`~58m`, 0 crashes) | **First real-gap breakthrough (`docs/media/2026-11-29_plan-2-gap-jump_792dcd7/`):** strict 0-N eval `0.10 m` **93.8%**, `0.20 m` **78.1%**, `0.30 m` **65.6%**, `0.40 m` **42.2%**, `0.50 m` **26.6%**, `0.60 m` **25.0%**, airborne `lr_rms` **0.081 rad** |
+| **gap_v4 (final Plan 2)** | **Strict 0-N Gap**, 4000 iterations, **from gap_v3** (4096 envs) | Hard 0-N `failure_contact` termination, `entropy_coef = 0.001`, `max_init_terrain_level = 5` (`~75m`, 0 crashes) | **640-trial strict 0-N eval (`docs/media/2026-11-29_plan-2-gap-jump_4655dfb/`):** **84.7% overall** across `0.10–1.00 m`, airborne `lr_rms` **0.081 rad**, `0.80 m` & `1.00 m` strict 0-N videos. Policy: `$DOGBIRD_DATA/logs/rsl_rl/go2_stand_jump/gap_v4/2026-11-29_18-23-24_seg0/policy.onnx` |
+
+## Official Plan 2 jump envelope (Task 10: CPU MuJoCo ONNX vs Warp vs PIE)
+
+50 trials per cell (`config/jump_envelope.yaml` generated from CPU MuJoCo ONNX only; bold = ≥90% passing envelope). 35/40 cells agree between CPU and Warp within ≤10 pp; all passing cells agree within 0–4 pp.
+
+| Gap width (m) | drop 0.05 (CPU / Warp / PIE) | drop 0.15 (CPU / Warp / PIE) | drop 0.25 (CPU / Warp / PIE) | drop 0.40 (CPU / Warp / PIE) |
+| --- | --- | --- | --- | --- |
+| 0.10 | **100%** / 100% / 15% | **100%** / 98% / 100% | 0% / 0% / 100% | 0% / 0% / 100% |
+| 0.20 | **98%** / 100% / 0% | **98%** / 98% / 15% | 48% / 60%\* / 80% | 0% / 0% / 100% |
+| 0.30 | 76% / 82% / 0% | **90%** / 94% / 0% | 88% / 82% / 5% | 64% / 54% / 95% |
+| 0.40 | **100%** / 100% / 0% | **100%** / 100% / 0% | **100%** / 98% / 0% | **92%** / 88% / 0% |
+| 0.50 | **100%** / 100% / 0% | **100%** / 98% / 0% | **96%** / 100% / 0% | **94%** / 96% / 0% |
+| 0.60 | **100%** / 100% / 0% | **100%** / 100% / 0% | **100%** / 100% / 0% | **100%** / 98% / 0% |
+| 0.70 | **94%** / 90% / 0% | 80% / 74% / 0% | 78% / 82% / 0% | 76% / 76% / 0% |
+| 0.80 | 78% / 62%\* / 0% | 44% / 60%\* / 0% | 54% / 52% / 0% | 40% / 50% / 0% |
+| 0.90 | 12% / 16% / – | 26% / 28% / – | 22% / 38%\* / – | 26% / 14%\* / – |
+| 1.00 | 2% / 2% / – | 0% / 6% / – | 2% / 6% / – | 2% / 2% / – |
+
+\* Flagged >10 pp CPU–Warp difference (all 5 are in the transition/failure zone, none in the ≥90% envelope). **Headline result:** **0.70 m** max passing gap (at 0.05 m drop) and **0.60 m at 100%** across all four drops — exceeding Plan 2's ≥0.50 m keep-Go2 threshold.
 
 ## Open items for later plans
 

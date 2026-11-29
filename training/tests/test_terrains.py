@@ -48,10 +48,10 @@ def test_origin_on_takeoff_platform():
     np.testing.assert_allclose(out.origin, [cfg.takeoff_length - 0.5, cfg.size[1] / 2, 0.0])
 
 def test_far_lip_raises_landing_near_edge():
-    cfg = GapDropTerrainCfg(far_lip_height=0.10, roughness_range=(0.0, 0.0))
+    cfg = GapDropTerrainCfg(far_lip_height=0.10, drop_range=(0.25, 0.25), roughness_range=(0.0, 0.0))
     _, m = build(cfg, 0.0)
     x = cfg.takeoff_length + cfg.gap_width_range[0] + 0.02
-    assert height_at(m, x, cfg.size[1] / 2) == pytest.approx(-cfg.drop_range[0] + 0.10, abs=1e-6)
+    assert height_at(m, x, cfg.size[1] / 2) == pytest.approx(-0.25 + 0.10, abs=1e-6)
 
 def test_rejects_landing_band_reaching_takeoff_height():
     cfg = GapDropTerrainCfg(drop_range=(0.05, 0.05), roughness_range=(0.06, 0.06))
@@ -78,3 +78,65 @@ def test_hardest_patch_stays_within_shape_budget():
     for difficulty in (0.0, 1.0):  # narrowest gap = longest landing = most boxes
         out, _ = build(cfg, difficulty)
         assert len(out.geometries) <= MAX_GEOMS_PER_PATCH, (difficulty, len(out.geometries))
+
+
+# --- Plan 2: flat landings, random drop, far-edge marker, guards ---
+
+def test_flat_landing_is_one_box():
+    cfg = GapDropTerrainCfg(roughness_range=(0.0, 0.0))
+    for difficulty in (0.0, 0.5, 1.0):
+        out, m = build(cfg, difficulty)
+        assert len(out.geometries) == 3, difficulty  # take-off, pit floor, landing
+        drop = float(np.interp(difficulty, [0, 1], cfg.drop_range))
+        w = float(np.interp(difficulty, [0, 1], cfg.gap_width_range))
+        for x in (cfg.takeoff_length + w + 0.01, cfg.size[0] - 0.01):
+            for y in (0.01, cfg.size[1] / 2, cfg.size[1] - 0.01):
+                assert height_at(m, x, y) == pytest.approx(-drop, abs=1e-6)
+
+def test_random_drop_independent_of_difficulty():
+    cfg = GapDropTerrainCfg(roughness_range=(0.0, 0.0), drop_mode="random")
+    drops = set()
+    for seed in range(8):
+        out, _ = build(cfg, 0.5, seed=seed)
+        drop = -float(out.flat_patches["far_edge"][0, 2])
+        assert cfg.drop_range[0] <= drop <= cfg.drop_range[1]
+        drops.add(round(drop, 6))
+    assert len(drops) > 1
+
+def test_far_edge_patch_matches_geometry():
+    cfg = GapDropTerrainCfg(roughness_range=(0.0, 0.0))
+    for difficulty in (0.0, 0.4, 1.0):
+        out, m = build(cfg, difficulty)
+        edge = out.flat_patches["far_edge"]
+        assert edge.shape == (1, 3)
+        x, y, z = edge[0]
+        w = float(np.interp(difficulty, [0, 1], cfg.gap_width_range))
+        assert x == pytest.approx(cfg.takeoff_length + w)
+        assert y == pytest.approx(cfg.size[1] / 2)
+        assert height_at(m, x + 0.01, y) == pytest.approx(z, abs=1e-6)
+        assert height_at(m, x - 0.01, y) == pytest.approx(-cfg.pit_depth, abs=1e-6)
+
+def test_far_edge_declared_for_generator():
+    # mjlab's generator keeps only flat patches the sub-terrain declares.
+    assert "far_edge" in (GapDropTerrainCfg().flat_patch_sampling or {})
+
+def test_far_lip_must_stay_below_takeoff():
+    cfg = GapDropTerrainCfg(far_lip_height=0.10, drop_range=(0.10, 0.10), roughness_range=(0.0, 0.0))
+    with pytest.raises(ValueError, match="lip"):
+        build(cfg, 0.0)
+
+def test_landing_long_enough_at_max_gap():
+    cfg = GapDropTerrainCfg(gap_width_range=(1.0, 1.0), roughness_range=(0.0, 0.0))
+    out, _ = build(cfg, 0.0)
+    assert cfg.size[0] - out.flat_patches["far_edge"][0, 0] >= cfg.min_landing_length
+    short = GapDropTerrainCfg(gap_width_range=(2.5, 2.5), roughness_range=(0.0, 0.0))
+    with pytest.raises(ValueError, match="landing"):
+        build(short, 0.0)
+
+def test_random_drop_ceiling_grows_with_difficulty():
+    cfg = GapDropTerrainCfg(roughness_range=(0.0, 0.0), drop_mode="random",
+                            drop_range=(0.05, 0.40), random_drop_max_by_difficulty=(0.10, 0.40))
+    easy = [-build(cfg, 0.0, seed=s)[0].flat_patches["far_edge"][0, 2] for s in range(30)]
+    hard = [-build(cfg, 1.0, seed=s)[0].flat_patches["far_edge"][0, 2] for s in range(30)]
+    assert min(easy) >= 0.05 and max(easy) <= 0.10
+    assert max(hard) > 0.30 and max(hard) <= 0.40

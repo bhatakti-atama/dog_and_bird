@@ -1,0 +1,97 @@
+# AGENTS.md
+
+Workspace instructions and project context for Antigravity when working in **Dog & Bird**.
+
+## Antigravity workflow & layout
+
+- **Source of truth:** [docs/specs/2026-11-27-bird-guided-blind-jump/README.md](docs/specs/2026-11-27-bird-guided-blind-jump/README.md) (approved design, split by topic) and [README.md](README.md) (project summary and progress table — update it as plans complete).
+- **Plans & lessons:** implementation plans live in `docs/plans/` and post-plan lessons in `docs/lessons/`.
+- **Execution ledgers & logs:** active task ledgers and training/test logs live in `.agents/runs/<plan-slug>/` (git-ignored).
+- **Project skills (`.agents/skills/`):**
+  - `execute-plan`: executing tasks in `docs/plans/`, tracking progress in `.agents/runs/`, using `update_steps` and `invoke_subagent` (`research` / `self`), and enforcing stop points.
+  - `author-plan`: writing Plans 3–7 from the design specs, prior lessons, and measured `training/README.md` parameters (pair with `/plan` for user approval).
+  - `training-workflow`: running `training/` commands, resumable GPU runs, `parkour_mjlab` sweeps, `$DOGBIRD_DATA`, and `docs/media/` verification records.
+- **Scoped rules (`.agents/rules/`):** `training.md` (auto-loaded when working under `training/` or `config/robots/`).
+- **Recommended slash commands:** `/plan` before writing Plans 3–7; `/goal` for long-running training/tuning loops.
+
+## Current state & active work
+
+Plan 1 (training foundations) is implemented in `training/`, a Python 3.11 `uv` project outside ROS. There is no ROS workspace yet. Setup and measured results are in [training/README.md](training/README.md).
+
+```bash
+cd training && uv sync                     # create or update training/.venv
+uv run pytest -v                           # full suite (needs RTX 3080 for GPU tests)
+uv run pytest -v -m "not gpu"              # skip tests that need the GPU
+uv run pytest tests/test_terrains.py::test_same_seed_same_terrain -v   # single test
+```
+
+`parkour_mjlab` (the PIE baseline) uses its own environment, `training/third_party/parkour_mjlab/.venv`. Run its scripts with `MUJOCO_GL=egl`.
+
+### Status and next steps (as of 2026-11-28, evening)
+
+- **Design:** approved and committed on branch `design/bird-guided-blind-jump`. `main` was created from the design branch's tip, and feature branches **squash-merge** into `main` to keep git history clean. The original Gazebo-based project plan was superseded by `README.md` (details in the spec).
+- **Delivery sequence (seven plans across six demoable stages, riskiest first):** see [14-delivery-stages.md](docs/specs/2026-11-27-bird-guided-blind-jump/14-delivery-stages.md):
+  - Stage 0, jump first: Plan 1 (training foundations), Plan 2 (jump experiment)
+  - Stage 1, both robots wired up in oracle mode: Plan 3 (simulator node, ROS, Bird flight)
+  - Stage 2, real eyes: Plan 4 (perception and fusion)
+  - Stage 3, rough landings: Plan 5 (full jump policy)
+  - Stage 4, real decisions: Plan 6 (survey, planner, mission)
+  - Stage 5, proof: Plan 7 (evaluation and video)
+
+  Every stage must end with a working demo before the next one starts.
+- **Plan 1 is done** ([plan](docs/plans/2026-11-27-plan-1-training-foundations.md)). Built on `plan-1/training-foundations`, reviewed, and merged into `main`. Key outputs feeding Plan 2:
+  - `num_envs = 1024` on the gap terrain with **20 cm landing cells** (7.0 GB peak). 10 cm cells fitted only 512 and triggered intermittent MuJoCo Warp ray-cast crashes; see `training/experiments/`.
+  - PIE baseline: at most a 0.30 m gap, at a 0.40 m drop. Plan 2 must score with the same `is_failure_contact_geom` rule.
+  - Open items are listed in `training/README.md`.
+  - **Read [docs/lessons/2026-11-27-plan-1-training-foundations.md](docs/lessons/2026-11-27-plan-1-training-foundations.md) before authoring Plan 2+.**
+- **Plan 2 is done** ([plan](docs/plans/2026-11-28-plan-2-jump-experiment.md), [lessons](docs/lessons/2026-11-29-plan-2-jump-experiment.md)), on branch `plan-2/jump-experiment-antigravity`.
+  - **Measured CPU MuJoCo ONNX jump envelope** (`config/jump_envelope.yaml`, strict 0-N zero trunk/knee contact, ≥90%, 50 trials/cell): **0.70 m** at 0.05 m drop (94%), and **0.60 m at 100%** across all four drops (`0.05, 0.15, 0.25, 0.40 m`) — vs PIE baseline's 0.30 m max (run-up).
+  - **Physics parity:** CPU ONNX runner (`sim2sim.py`) matches Warp within **< 2 cm** on a live jump (`test_cpu_obs_and_trajectory_match_warp` PASSED), and 35/40 sweep cells agree within ≤10 pp.
+  - **Hardware:** `nconmax=24`, `njmax=300`, `ccd_iterations=50` fits **4096 envs** on the RTX 3080 (~90–160k steps/s, 0 crashes).
+  - **Recommendation:** keep Go2 EDU and the scene as designed (exceeds ≥0.50 m threshold); ready for Plan 3 after user confirmation.
+- **Plans 3–7** are authored one at a time (use the `author-plan` skill) from the design specs, prior lessons, and measured `training/README.md` values.
+- **After Plan 2:** decide from its measured jump envelope whether Go2 is enough, whether to shrink the scene, or whether to evaluate As2 — before starting Stage 1.
+- **Renting cloud GPUs** for training is deferred (user decides later); assume the local RTX 3080.
+- **Installed but unused:** Gazebo Harmonic (`gz-harmonic`). `ros-jazzy-ros-gz` is not installed and not needed.
+
+## What the project is
+
+A simulated Unitree Go2 EDU ("Dog") and a low-flying Skydio X2 drone ("Bird") travel to a GPS-style target coordinate:
+- **The jump:** the Dog makes standing jumps across gaps onto uneven, drop-down landings its own sensors cannot see, using a height map fused from both robots (Dog: near edge via LiDAR/depth; Bird: far side and landing via cameras).
+- **Refusal:** the Bird refuses gaps outside the Dog's measured jump envelope and switches between authored candidate routes.
+
+## Stack
+
+| Area | Choice |
+| --- | --- |
+| Simulation | MuJoCo, for both robots and the world (Gazebo is installed but unused) |
+| Training | mjlab (MuJoCo Warp + PyTorch, RSL-RL), starting from `unitree_rl_mjlab`, in its **own Python 3.11 uv env outside ROS**. Only link to ROS is the exported ONNX policy. `parkour_mjlab` (mjlab 1.2.0 / MuJoCo 3.5.0) stays in its own `.venv` |
+| Middleware | ROS 2 Jazzy, native, no Docker |
+| C++ | Simulator node (physics, rendering, and ONNX policy runner *inside* the node), perception, and fusion |
+| Python | Planner, mission logic, `dog_commander`, Bird flight behaviour, launch, and evaluation |
+| Fusion | `elevation_mapping_cupy` first, custom `grid_map` node as fallback; `robot_localization` for Dog pose; `apriltag_ros` on Bird camera |
+| Messages | Standard types (`grid_map_msgs/GridMap`, `nav_msgs/Odometry`, `nav_msgs/Path`, `sensor_msgs/*`); custom types only for `Jump` action and `RouteDecision` message in `dog_bird_interfaces` |
+
+## Non-negotiable rules & stop points
+
+Violating these anti-goals invalidates project results:
+- **Stop points for the user:** model joint ranges wider than `config/robots/go2_edu.yaml`, or Warp and CPU MuJoCo disagreeing by more than 2 cm. **Never** loosen limits or tolerances to get past them.
+- **No ground truth at run time.** True poses and terrain go only under `/ground_truth/...` for evaluation; no runtime node subscribes to it. Exceptions:
+  - **Bird's own pose** is ground truth with drift noise already added, published on `/bird/odom`.
+  - **Oracle mode** (`mode:=oracle`, development only): only `oracle_*` stand-in nodes may read ground truth; outputs are labelled `ORACLE` everywhere; evaluation and the showcase video must run in real mode.
+- **No hardcoded terrain.** Gap geometry, take-off points, and landing targets must be measured by the robots, never authored. Only the target coordinate and candidate route waypoints are authored.
+- **Actuator realism.** Go2 limits must match the real robot: hip/thigh 23.5 N·m, knee 45 N·m, velocity 30.1 / 30.1 / 15.70 rad/s, and joint ranges from Unitree's `go2_description` URDF (`thigh_front` and `thigh_rear` differ). All live in `config/robots/go2_edu.yaml`. Use Unitree's model, not MuJoCo Menagerie's.
+- **Visibility rule.** From take-off, the Dog's sensors may see the near edge but must not measure the landing. Worlds failing the automatic check are rejected.
+- **Test existing models first, then train.** At each stage, test the off-the-shelf candidate against written pass criteria before training/building our own ([14-delivery-stages.md](docs/specs/2026-11-27-bird-guided-blind-jump/14-delivery-stages.md)). Failed baselines stay recorded.
+- **Go2 X compatibility.** Design must not depend on EDU-only extras; it must work LiDAR-only.
+
+## Conventions & hardware
+
+- **Git merge policy:** always **squash-merge** feature/plan branches into `main` (`git merge --squash <branch>`) to keep `main` history clean and linear.
+- **Namespaces and frames:** namespace topics under `/dog/...` and `/bird/...`, and prefix TF frames (`dog/base_link`, `bird/base_link`).
+- **Sim time:** `use_sim_time: true` everywhere, with `/clock` from the simulator node.
+- **C++ nodes:** written as `rclcpp_components` but run as separate processes; compose only if measurements justify it.
+- **Hardware:** Ryzen 5 7600, 30 GB RAM, RTX 3080 (10 GB), Pop!_OS 24.04.
+- **GPU rule:** never run training and the live demo (or two trainings) at the same time; they compete for 10 GB VRAM.
+- **Large data:** bags, datasets, checkpoints, and raw videos go under `$DOGBIRD_DATA` (default `~/dogbird_data`) so they can move to `sda2`, never in git.
+- **Review media (git exception):** feature photos/short videos (< 1 MB) go in `docs/media/<date>_<feature>_<commit>/` as CI-artifact stand-ins, paired with a `README.md` verification record (source commit, actually run full test-suite result at branch tip, what to look for, PASS/FAIL verdict, regeneration steps). `.gitignore` allows `*.mp4` only under `docs/media/`.

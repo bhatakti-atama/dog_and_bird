@@ -26,6 +26,7 @@ setup(
             "oracle_dog_pose = dog_bird_bringup.oracle_dog_pose:main",
             "oracle_map = dog_bird_bringup.oracle_map:main",
             "gt_quarantine_guard = dog_bird_bringup.gt_quarantine_guard:main",
+            "frozen_map_recorder = dog_bird_bringup.frozen_map_recorder:main",
         ],
     },
 )

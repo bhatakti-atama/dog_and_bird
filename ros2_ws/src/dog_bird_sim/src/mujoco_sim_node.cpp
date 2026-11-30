@@ -2,6 +2,8 @@
 
 #include <chrono>
 #include <cmath>
+#include <fstream>
+#include <iomanip>
 #include <stdexcept>
 
 #include <geometry_msgs/msg/transform_stamped.hpp>
@@ -46,6 +48,7 @@ MujocoSimNode::MujocoSimNode(const rclcpp::NodeOptions& options)
   enable_lidar_ = declare_parameter<bool>("enable_lidar", true);
   render_hz_ = declare_parameter<double>("render_hz", 15.0);
   lidar_hz_ = declare_parameter<double>("lidar_hz", 11.0);
+  eval_summary_path_ = declare_parameter<std::string>("eval_summary_path", "");
 
   if (scene_xml_.empty() || robot_config_yaml_.empty()) {
     throw std::runtime_error("MujocoSimNode requires scene_xml and robot_config_yaml parameters");
@@ -180,6 +183,20 @@ MujocoSimNode::MujocoSimNode(const rclcpp::NodeOptions& options)
 MujocoSimNode::~MujocoSimNode() {
   running_.store(false);
   if (physics_thread_.joinable()) physics_thread_.join();
+  if (!eval_summary_path_.empty() && data_ && model_) {
+    std::ofstream ofs(eval_summary_path_);
+    if (ofs) {
+      const int rq = policy_runner_.root_qpos_adr();
+      auto safe = [](double v) { return std::isfinite(v) ? v : 0.0; };
+      ofs << std::fixed << std::setprecision(6)
+          << "{\n"
+          << "  \"sim_time\": " << safe(data_->time) << ",\n"
+          << "  \"final_dog_xyz\": [" << safe(data_->qpos[rq + 0]) << ", "
+          << safe(data_->qpos[rq + 1]) << ", " << safe(data_->qpos[rq + 2]) << "],\n"
+          << "  \"had_failure_contact\": " << (policy_runner_.had_failure_contact() ? "true" : "false") << "\n"
+          << "}\n";
+    }
+  }
   if (lidar_scanner_) lidar_scanner_->stop();
   if (renderer_) renderer_->stop();
   if (data_) mj_deleteData(data_);

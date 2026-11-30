@@ -60,6 +60,7 @@ class MujocoSimNode : public rclcpp::Node {
   bool enable_lidar_{true};
   double render_hz_{15.0};
   double lidar_hz_{11.0};
+  std::string eval_summary_path_;
 
   // MuJoCo state
   mjModel* model_{nullptr};

@@ -1,4 +1,4 @@
-"""dog_commander: Jump action server (walk to take-off -> freeze map -> trigger jump -> hold 2 s)."""
+"""dog_commander: Jump action server (walk to take-off -> accumulate & scout -> freeze map -> jump -> hold 2 s)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from dog_bird_interfaces.action import Jump
 from geometry_msgs.msg import PoseStamped, Twist
 from grid_map_msgs.msg import GridMap
 from nav_msgs.msg import Odometry
+from std_msgs.msg import String
 
 
 def wrap_to_pi(a: float) -> float:
@@ -47,9 +48,96 @@ def compute_walk_twist(
     return vx, vy, wz, dist, yaw_err
 
 
+def check_map_readiness(
+    grid_map: GridMap,
+    takeoff_xy: tuple[float, float],
+    landing_xy: tuple[float, float],
+    min_coverage: float = 0.80,
+    max_mean_var: float = 0.025,
+) -> tuple[bool, dict[str, float]]:
+    """Verify both near-edge and landing ROIs have sufficient valid coverage and low variance."""
+    stats = {"near_cov": 0.0, "near_var": float("inf"), "land_cov": 0.0, "land_var": float("inf")}
+    if "elevation" not in grid_map.layers:
+        return False, stats
+
+    elev_idx = grid_map.layers.index("elevation")
+    var_idx = grid_map.layers.index("variance") if "variance" in grid_map.layers else -1
+    elev_arr = grid_map.data[elev_idx]
+    if len(elev_arr.layout.dim) < 2:
+        return False, stats
+
+    cols = int(elev_arr.layout.dim[0].size)
+    rows = int(elev_arr.layout.dim[1].size)
+    res = float(grid_map.info.resolution)
+    if rows <= 0 or cols <= 0 or res <= 0.0:
+        return False, stats
+
+    elev_data = elev_arr.data
+    if len(elev_data) < rows * cols:
+        return False, stats
+    var_data = grid_map.data[var_idx].data if var_idx >= 0 else None
+    if var_data is not None and len(var_data) < rows * cols:
+        return False, stats
+    cx = float(grid_map.info.pose.position.x)
+    cy = float(grid_map.info.pose.position.y)
+    lx = float(grid_map.info.length_x)
+    ly = float(grid_map.info.length_y)
+
+    def _eval_roi(x_min: float, x_max: float, y_min: float, y_max: float) -> tuple[float, float]:
+        total = 0
+        valid = 0
+        var_sum = 0.0
+        wx = x_min
+        while wx <= x_max + 1e-6:
+            wy = y_min
+            while wy <= y_max + 1e-6:
+                total += 1
+                r = int(math.floor(((cx + 0.5 * lx) - wx) / res))
+                c = int(math.floor(((cy + 0.5 * ly) - wy) / res))
+                if 0 <= r < rows and 0 <= c < cols:
+                    idx = c * rows + r
+                    e = elev_data[idx]
+                    if math.isfinite(e):
+                        if var_data is not None:
+                            if not math.isfinite(var_data[idx]):
+                                wy += res
+                                continue
+                            v = max(0.0, float(var_data[idx]))
+                        else:
+                            v = 0.0
+                        valid += 1
+                        var_sum += v
+                wy += res
+            wx += res
+        cov = (valid / total) if total > 0 else 0.0
+        mean_v = (var_sum / valid) if valid > 0 else float("inf")
+        return cov, mean_v
+
+    near_cov, near_var = _eval_roi(
+        takeoff_xy[0] - 0.20, takeoff_xy[0] + 0.28, takeoff_xy[1] - 0.35, takeoff_xy[1] + 0.35
+    )
+    land_cov, land_var = _eval_roi(
+        landing_xy[0] - 0.35, landing_xy[0] + 0.35, landing_xy[1] - 0.35, landing_xy[1] + 0.35
+    )
+    stats = {"near_cov": near_cov, "near_var": near_var, "land_cov": land_cov, "land_var": land_var}
+    ready = (
+        near_cov >= min_coverage
+        and land_cov >= min_coverage
+        and near_var <= max_mean_var
+        and land_var <= max_mean_var
+    )
+    return ready, stats
+
+
 class DogCommander(Node):
     def __init__(self) -> None:
         super().__init__("dog_commander")
+        self._min_accum_s = float(self.declare_parameter("min_accum_s", 1.5).value)
+        self._max_accum_s = float(self.declare_parameter("max_accum_s", 10.0).value)
+        self._min_coverage = float(self.declare_parameter("min_coverage", 0.80).value)
+        self._max_mean_var = float(self.declare_parameter("max_mean_var", 0.025).value)
+        self._require_map_readiness = bool(self.declare_parameter("require_map_readiness", True).value)
+
         self._cb_group = ReentrantCallbackGroup()
         self._odom: Odometry | None = None
         self._fused_map: GridMap | None = None
@@ -57,6 +145,8 @@ class DogCommander(Node):
         self._cmd_vel_pub = self.create_publisher(Twist, "/dog/cmd_vel", 10)
         self._jump_map_pub = self.create_publisher(GridMap, "/dog/jump_map", 10)
         self._jump_cmd_pub = self.create_publisher(PoseStamped, "/dog/jump_cmd", 10)
+        self._bird_mode_pub = self.create_publisher(String, "/bird/mode", 10)
+        self._bird_scout_pub = self.create_publisher(PoseStamped, "/bird/scout_target", 10)
 
         self.create_subscription(Odometry, "/dog/odom", self._on_odom, 10, callback_group=self._cb_group)
         self.create_subscription(GridMap, "/fused_map", self._on_map, 10, callback_group=self._cb_group)
@@ -82,6 +172,11 @@ class DogCommander(Node):
     def _publish_zero_vel(self) -> None:
         self._cmd_vel_pub.publish(Twist())
 
+    def _set_bird_mode(self, mode: str) -> None:
+        msg = String()
+        msg.data = mode
+        self._bird_mode_pub.publish(msg)
+
     def _execute_jump(self, goal_handle) -> Jump.Result:
         goal = goal_handle.request
         fb = Jump.Feedback()
@@ -98,20 +193,24 @@ class DogCommander(Node):
             goal_handle.abort()
             return res
 
-        # Phase 1: Walk to take-off pose (<= 0.08 m, <= 0.10 rad).
+        # Phase 1: Walk to take-off pose (<= 0.05 m, <= 0.08 rad).
         gx = goal.takeoff_pose.pose.position.x
         gy = goal.takeoff_pose.pose.position.y
         gyaw = yaw_from_quat(goal.takeoff_pose.pose.orientation)
+        tx = goal.landing_target.pose.position.x
+        ty = goal.landing_target.pose.position.y
+
         t0 = self._sim_now()
         arrived = False
-        while self._sim_now() - t0 < 20.0:
+        dist = float("inf")
+        while rclpy.ok() and self._sim_now() - t0 < 20.0:
             p = self._odom.pose.pose.position
             yaw = yaw_from_quat(self._odom.pose.pose.orientation)
             vx, vy, wz, dist, yaw_err = compute_walk_twist(p.x, p.y, yaw, gx, gy, gyaw)
             fb.phase = Jump.Feedback.PHASE_WALKING_TO_TAKEOFF
             fb.distance_to_takeoff_m = float(dist)
             goal_handle.publish_feedback(fb)
-            if dist <= 0.05 and abs(yaw_err) <= 0.08:
+            if dist <= 0.035 and abs(yaw_err) <= 0.06:
                 arrived = True
                 break
             tw = Twist()
@@ -129,9 +228,39 @@ class DogCommander(Node):
             goal_handle.abort()
             return res
 
-        # Settle at zero velocity for 0.8 s before freezing map and jumping.
+        # Phase 1.5: Stand still at take-off to accumulate L1 LiDAR scans while Bird scouts landing.
+        t_accum = self._sim_now()
+        map_ready = False
+        stats: dict[str, float] = {}
+        while rclpy.ok() and self._sim_now() - t_accum < self._max_accum_s:
+            self._publish_zero_vel()
+            self._bird_scout_pub.publish(goal.landing_target)
+            self._set_bird_mode("SCOUT_LANDING")
+            elapsed = self._sim_now() - t_accum
+            if self._fused_map is not None:
+                map_ready, stats = check_map_readiness(
+                    self._fused_map, (gx, gy), (tx, ty), self._min_coverage, self._max_mean_var
+                )
+            if elapsed >= self._min_accum_s and (not self._require_map_readiness or map_ready):
+                break
+            time.sleep(0.05)
+
+        self._set_bird_mode("BUDDY")
+        self.get_logger().info(
+            f"Map readiness ({'READY' if map_ready else 'TIMEOUT'} after {self._sim_now() - t_accum:.2f}s): "
+            f"near_cov={stats.get('near_cov', 0.0):.2f} near_var={stats.get('near_var', 0.0):.4f} "
+            f"land_cov={stats.get('land_cov', 0.0):.2f} land_var={stats.get('land_var', 0.0):.4f}"
+        )
+        if self._require_map_readiness and not map_ready:
+            res.success = False
+            res.final_error_m = float("inf")
+            res.reason = f"Fused map not ready before timeout ({stats})"
+            goal_handle.abort()
+            return res
+
+        # Brief settle while Bird swings back toward buddy vantage.
         t_settle = self._sim_now()
-        while self._sim_now() - t_settle < 0.8:
+        while rclpy.ok() and self._sim_now() - t_settle < 0.3:
             self._publish_zero_vel()
             time.sleep(0.02)
 
@@ -147,12 +276,10 @@ class DogCommander(Node):
         self._jump_cmd_pub.publish(goal.landing_target)
 
         # Phase 3: Monitor jump execution (up to 6.0 s sim time; require 2.0 s stable at target).
-        tx = goal.landing_target.pose.position.x
-        ty = goal.landing_target.pose.position.y
         t_jump = self._sim_now()
         stable_since: float | None = None
         succeeded = False
-        while self._sim_now() - t_jump < 6.0:
+        while rclpy.ok() and self._sim_now() - t_jump < 6.0:
             fb.phase = Jump.Feedback.PHASE_JUMPING
             goal_handle.publish_feedback(fb)
             p = self._odom.pose.pose.position

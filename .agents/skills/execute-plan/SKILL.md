@@ -54,4 +54,5 @@ Before squash-merging any completed plan branch into `main` (never merge with st
    - `training/README.md`: record any new baselines/training runs and mark resolved open items closed.
    - `AGENTS.md`: update **Current state & active work** (workspace layout, build/test commands, date, completed plan metrics, and next-up plan — remove any superseded "not built yet" or "after Plan N-1" notes).
    - `README.md`: update the progress summary, stage table, doc links, run instructions, and embedded showcase media/GIF.
-5. **Squash-merge** into `main` (`git merge --squash <branch>`) so `main` stays clean and linear, then verify `git status` is clean and `git diff HEAD~1 --stat` includes the updated docs.
+5. **Manual merge approval gate:** Present the final test results, review summary, and review media to the user and **wait for explicit manual approval before merging into `main`**. Never run `git merge --squash` into `main` without the user's go-ahead.
+6. **Squash-merge** into `main` (`git merge --squash <branch>`) after approval so `main` stays clean and linear, then verify `git status` is clean and `git diff HEAD~1 --stat` includes the updated docs.

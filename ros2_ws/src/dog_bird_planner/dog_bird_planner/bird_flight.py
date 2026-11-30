@@ -71,6 +71,10 @@ class BirdFlight(Node):
     def _on_timer(self) -> None:
         if self._dog_odom is None or self._bird_odom is None:
             return
+        # In real mode, hover until the Dog pose EKF has converged (pose_cov_xx < 0.25; oracle uses 0.0).
+        if self._dog_odom.pose.covariance[0] >= 0.25:
+            self._cmd_pub.publish(Twist())
+            return
         dp = self._dog_odom.pose.pose.position
         dyaw = yaw_from_quat(self._dog_odom.pose.pose.orientation)
         bp = self._bird_odom.pose.pose.position

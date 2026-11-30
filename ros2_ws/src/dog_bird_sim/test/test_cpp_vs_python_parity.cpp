@@ -135,3 +135,63 @@ TEST(CppVsPythonParityTest, test_cpp_vs_python_jump_parity) {
   mj_deleteData(d);
   mj_deleteModel(m);
 }
+
+TEST(CppVsPythonParityTest, test_stage2_scene_jump_clears_gap_and_occluder) {
+  const std::string jump_onnx =
+      dogbird_data() + "/logs/rsl_rl/go2_stand_jump/gap_v4/2026-11-29_18-23-24_seg0/policy.onnx";
+  const std::string stage2_xml = kRepoRoot + "/ros2_ws/src/dog_bird_sim/scenes/stage2_gap_050.xml";
+  if (!std::filesystem::exists(jump_onnx) || !std::filesystem::exists(stage2_xml)) {
+    GTEST_SKIP() << "Jump ONNX or stage2_gap_050.xml not found";
+  }
+
+  auto cfg = load_robot_config(kConfigYaml);
+  char err[512] = {0};
+  mjModel* m = mj_loadXML(stage2_xml.c_str(), nullptr, err, sizeof(err));
+  ASSERT_NE(m, nullptr) << err;
+  m->opt.timestep = 0.005;
+  mjData* d = mj_makeData(m);
+
+  PolicyRunner runner;
+  runner.bind(m, cfg, "dog/");
+  runner.load_policies("", jump_onnx);
+  BirdController bird(42);
+  bird.bind(m, "bird/");
+
+  runner.reset(m, d, 3.70, 2.0, runner.stand_z(), 0.0);
+  bird.reset(m, d, 4.0, 1.0, 2.5, 0.0);
+  mj_forward(m, d);
+
+  JumpTarget target;
+  target.x = 4.95;
+  target.y = 2.0;
+  target.z = -0.15;
+  target.yaw = 0.0;
+  target.hold_time_s = 0.5;
+  runner.trigger_jump(target);
+
+  for (int step = 0; step < 150; ++step) {
+    runner.compute_control_step(m, d, true);
+    for (int sub = 0; sub < 4; ++sub) {
+      runner.apply_dc_motors(m, d);
+      bird.step(m, d, {0.0, 0.0, 0.0, 0.0}, 0.005);
+      mj_step(m, d);
+      runner.check_contacts(m, d);
+    }
+    mj_forward(m, d);
+  }
+
+  const int rq = runner.root_qpos_adr();
+  const double fx = d->qpos[rq + 0];
+  const double fy = d->qpos[rq + 1];
+  const double fz = d->qpos[rq + 2];
+  const double upright = d->xmat[9 * runner.base_body_id() + 8];
+  const double err_xy = std::hypot(fx - target.x, fy - target.y);
+
+  EXPECT_FALSE(runner.had_failure_contact()) << "Trunk or knee touched terrain on stage2_gap_050! final=(" << fx << "," << fy << "," << fz << ")";
+  EXPECT_GT(fx, 4.55) << "Dog did not clear stage2 gap! final x=" << fx;
+  EXPECT_LT(err_xy, 0.15) << "Dog landed too far from target: err=" << err_xy;
+  EXPECT_GT(upright, 0.85) << "Dog not upright after landing! upright=" << upright;
+
+  mj_deleteData(d);
+  mj_deleteModel(m);
+}

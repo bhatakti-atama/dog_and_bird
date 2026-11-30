@@ -17,12 +17,16 @@
 #include <sensor_msgs/msg/image.hpp>
 #include <sensor_msgs/msg/imu.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
+#include <sensor_msgs/msg/point_cloud2.hpp>
 #include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/trigger.hpp>
+#include <tf2_ros/static_transform_broadcaster.h>
+#include <tf2_ros/transform_broadcaster.h>
 
 #include "dog_bird_sim/bird_controller.hpp"
 #include "dog_bird_sim/egl_renderer.hpp"
+#include "dog_bird_sim/lidar_l1.hpp"
 #include "dog_bird_sim/policy_runner.hpp"
 #include "dog_bird_sim/robot_config.hpp"
 
@@ -37,6 +41,7 @@ class MujocoSimNode : public rclcpp::Node {
   void physics_loop();
   void reset_scene();
   void publish_state();
+  void publish_static_sensor_tfs();
 
   // Parameters
   std::string scene_xml_;
@@ -51,7 +56,10 @@ class MujocoSimNode : public rclcpp::Node {
   double bird_init_z_{1.8};
   double real_time_factor_{1.0};
   bool enable_rendering_{true};
+  bool enable_dog_depth_{true};
+  bool enable_lidar_{true};
   double render_hz_{15.0};
+  double lidar_hz_{11.0};
 
   // MuJoCo state
   mjModel* model_{nullptr};
@@ -59,7 +67,8 @@ class MujocoSimNode : public rclcpp::Node {
   RobotConfig robot_cfg_;
   PolicyRunner policy_runner_;
   BirdController bird_ctrl_;
-  std::unique_ptr<EglRenderer> renderer_;
+  std::unique_ptr<tf2_ros::StaticTransformBroadcaster> static_tf_broadcaster_;
+  std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
 
   // Thread-safe command buffers
   std::mutex cmd_mutex_;
@@ -87,6 +96,7 @@ class MujocoSimNode : public rclcpp::Node {
   rclcpp::Publisher<sensor_msgs::msg::CameraInfo>::SharedPtr dog_rgb_info_pub_;
   rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr dog_depth_pub_;
   rclcpp::Publisher<sensor_msgs::msg::CameraInfo>::SharedPtr dog_depth_info_pub_;
+  rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr dog_lidar_pub_;
 
   // Subscribers & Services
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr dog_cmd_vel_sub_;
@@ -94,6 +104,10 @@ class MujocoSimNode : public rclcpp::Node {
   rclcpp::Subscription<grid_map_msgs::msg::GridMap>::SharedPtr dog_jump_map_sub_;
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr bird_cmd_vel_sub_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr reset_srv_;
+
+  // Background sensor threads (declared after publishers so unwind order is always safe)
+  std::unique_ptr<EglRenderer> renderer_;
+  std::unique_ptr<LidarL1Scanner> lidar_scanner_;
 };
 
 }  // namespace dog_bird_sim

@@ -117,7 +117,9 @@ void EglRenderer::render_camera_depth(
     const std::string& frame_id,
     int width,
     int height,
-    bool add_stereo_noise,
+    float quad_noise_coeff,
+    float min_range_m,
+    float max_range_m,
     const builtin_interfaces::msg::Time& stamp,
     const std::function<void(sensor_msgs::msg::Image::UniquePtr, sensor_msgs::msg::CameraInfo::UniquePtr)>& pub_fn,
     mjvScene* scn,
@@ -161,9 +163,13 @@ void EglRenderer::render_camera_depth(
       float z = (d >= 0.9999f)
                     ? std::numeric_limits<float>::quiet_NaN()
                     : (znear / (1.0f - d * (1.0f - znear / zfar)));
-      if (add_stereo_noise && std::isfinite(z)) {
-        // Stereo-like quadratic noise (spec 13-sensors.md): accurate at 1-2 m, noisier at survey altitude.
-        z = std::max(0.1f, z + 0.002f * z * z * norm(rng));
+      if (std::isfinite(z)) {
+        if (z < min_range_m || z > max_range_m) {
+          z = std::numeric_limits<float>::quiet_NaN();
+        } else if (quad_noise_coeff > 0.0f) {
+          // Quadratic range noise (spec 13-sensors.md): Bird stereo & Dog D435i.
+          z = std::max(min_range_m, z + quad_noise_coeff * z * z * norm(rng));
+        }
       }
       dst[c] = z;
     }
@@ -232,9 +238,9 @@ void EglRenderer::render_loop() {
       stamp.nanosec = static_cast<uint32_t>((sim_t - stamp.sec) * 1e9);
 
       render_camera_rgb(cam_bird_rgb_, "bird/gimbal_rgb_optical", kRgbW, kRgbH, stamp, cbs_.bird_rgb, &scn, &opt, &con, rdata);
-      render_camera_depth(cam_bird_depth_, "bird/stereo_depth_optical", kDepthW, kDepthH, true, stamp, cbs_.bird_depth, &scn, &opt, &con, rdata);
+      render_camera_depth(cam_bird_depth_, "bird/stereo_depth_optical", kDepthW, kDepthH, 0.002f, 0.30f, 10.0f, stamp, cbs_.bird_depth, &scn, &opt, &con, rdata);
       render_camera_rgb(cam_dog_rgb_, "dog/front_rgb_optical", kRgbW, kRgbH, stamp, cbs_.dog_rgb, &scn, &opt, &con, rdata);
-      render_camera_depth(cam_dog_depth_, "dog/depth_d435i_optical", kDepthW, kDepthH, false, stamp, cbs_.dog_depth, &scn, &opt, &con, rdata);
+      render_camera_depth(cam_dog_depth_, "dog/depth_d435i_optical", kDepthW, kDepthH, 0.0015f, 0.25f, 4.0f, stamp, cbs_.dog_depth, &scn, &opt, &con, rdata);
     }
 
     const auto elapsed = std::chrono::steady_clock::now() - t0;

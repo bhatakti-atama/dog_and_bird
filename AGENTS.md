@@ -17,7 +17,7 @@ Workspace instructions and project context for Antigravity when working in **Dog
 ## Current state & active work
 
 - **Training (`training/`):** Python 3.11 `uv` project outside ROS (mjlab 1.6.0 / MuJoCo 3.11.0 / MuJoCo Warp). Setup and measured results are in [training/README.md](training/README.md).
-- **ROS 2 workspace (`ros2_ws/`):** Native ROS 2 Jazzy workspace (`dog_bird_interfaces`, `dog_bird_sim`, `dog_bird_planner`, `dog_bird_bringup`) linking pinned MuJoCo 3.11.0 + ONNX Runtime 1.22.0 under `$DOGBIRD_DATA/deps/`.
+- **ROS 2 workspace (`ros2_ws/`):** Native ROS 2 Jazzy workspace (`dog_bird_interfaces`, `dog_bird_sim`, `dog_bird_perception`, `dog_bird_planner`, `dog_bird_bringup`) linking pinned MuJoCo 3.11.0 + ONNX Runtime 1.22.0 under `$DOGBIRD_DATA/deps/`.
 
 ```bash
 # Training tests (from training/)
@@ -55,7 +55,11 @@ source /opt/ros/jazzy/setup.bash && colcon build && colcon test && colcon test-r
   - **Walking policy:** PIE failed the Plan 3 Task 1 gate (`2/10` waypoint, `0/6` omnidirectional suite). Trained `DogBird-GO2-Walk` (`walk_v1`) with real DC-motor limits: **10/10** waypoint gate (`0.062 m` err, `0.025 m/s` hold) and **6/6** nav suite (`0.15 ms/step`).
   - **ROS 2 workspace (`ros2_ws/`):** `dog_bird_interfaces`, `dog_bird_sim` (C++ MuJoCo 3.11.0 + ONNX Runtime 1.22.0 + dedicated 15 Hz EGL camera renderer + 200 Hz Bird PID), `dog_bird_planner` (`dog_commander`, `bird_flight`), `dog_bird_bringup` (`oracle_dog_pose`, `oracle_map`, `gt_quarantine_guard`, `stage1_sim.launch.py`, `stage1.rviz`).
   - **Stage 1 E2E ORACLE verification:** **PASS** — Dog walked 1.5 m to take-off, froze oracle map, cleared 0.50 m / 0.15 m gap with **0 trunk/knee contact** (`0.073 m` target err, 2 s hold), Bird tracked at `0.210 m` buddy err (`z = 1.49 m`), `1.02×` RTF with all 4 EGL cameras live (`15.5 Hz`), `0` quarantine violations, `13/13` ROS tests passed.
-- **Next up — Plans 4–7:** author one at a time (use the `author-plan` skill) from the design specs, prior lessons, and measured baselines. Plan 4 (Stage 2: perception & fusion) is next.
+- **Plan 4a (Stage 2a: sensors & real Dog pose) is done** ([plan](docs/plans/2026-11-30-plan-4a-sensors-dog-pose.md), [lessons](docs/lessons/2026-11-30-plan-4a-sensors-dog-pose.md)), merged into `main`.
+  - **Swapped `oracle_dog_pose` → real:** `dog_bird_perception` (`dog_leg_odom` Go2 FK+IMU without foot-force sensors, `bird_tag_pose`), `ros-jazzy-apriltag-ros` (`tag36h11` ID 0 dorsal plate), and `ros-jazzy-robot-localization` (`ekf_node`, `smooth_lagged_data: true`).
+  - **Simulator sensors & TFs:** Added decoupled 11 Hz Unitree L1 LiDAR (`/dog/lidar/points`, ~1,612 pts/scan), D435i noise + `enable_dog_depth` toggle (Go2 X), 6 static sensor TFs from `mjModel`, `map -> bird/base_link` TF from noisy `/bird/odom`, and automated `check_scene_visibility()` (`test_visibility_rule.py`).
+  - **Stage 2a live E2E (`oracle_dog_pose` OFF, `oracle_map` temporary):** **PASS** — `0.017 m` real EKF take-off err (`0.004 rad` yaw), `0.016 m` post-jump err, `12.0–14.9 Hz` AprilTag lock, `10.9 Hz` L1 LiDAR, **0 trunk/knee contact** (`0.072 m` target err), `1.00×` RTF, `gt_quarantine_guard` alive (`0` unauthorized GT subs), `24/24` ROS tests + `75/75` training/scene non-GPU tests passed.
+- **Next up — Plan 4b (Stage 2b: map fusion & full `mode:=real`), then Plans 5–7:** author one at a time (use the `author-plan` skill) from the design specs, prior lessons, and measured baselines. Plan 4b swaps `oracle_map` → real fusion (`elevation_mapping_cupy` gate first, custom `grid_map` fallback).
 - **Renting cloud GPUs** for training is deferred (user decides later); assume the local RTX 3080.
 - **Installed but unused:** Gazebo Harmonic (`gz-harmonic`). `ros-jazzy-ros-gz` is not installed and not needed.
 

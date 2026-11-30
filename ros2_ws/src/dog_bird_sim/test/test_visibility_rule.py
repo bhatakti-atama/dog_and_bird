@@ -1,0 +1,65 @@
+"""Task 1 (Plan 4a): Verify Stage 2 scene AprilTag texture, Go2 limits, visibility rule, and gap_v4 jumpability."""
+
+from __future__ import annotations
+
+import math
+import os
+import sys
+from pathlib import Path
+
+import mujoco
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO_ROOT / "training"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+from dogbird_training.robot_config import DEFAULT_ROBOT_CONFIG, group_for_joint, load_robot_config  # noqa: E402
+
+SCENE_XML = Path(__file__).resolve().parents[1] / "scenes" / "stage2_gap_050.xml"
+TAG_PNG = Path(__file__).resolve().parents[1] / "assets" / "apriltag" / "tag36h11_0.png"
+
+
+def test_apriltag_texture_and_stage2_scene_exist():
+    assert TAG_PNG.is_file(), f"Missing AprilTag texture {TAG_PNG}"
+    assert SCENE_XML.is_file(), f"Missing Stage 2 scene {SCENE_XML}"
+    m = mujoco.MjModel.from_xml_path(str(SCENE_XML))
+    assert mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, "dog/apriltag") >= 0
+    assert mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, "dog/lidar_l1") >= 0
+    assert mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, "dog/depth_d435i") >= 0
+    assert mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, "bird/gimbal_rgb") >= 0
+
+
+def test_stage2_scene_go2_joint_ranges_within_config():
+    cfg = load_robot_config(DEFAULT_ROBOT_CONFIG)
+    m = mujoco.MjModel.from_xml_path(str(SCENE_XML))
+    checked = 0
+    for j in range(m.njnt):
+        name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_JOINT, j) or ""
+        if not name.startswith("dog/"):
+            continue
+        group = group_for_joint(name.removeprefix("dog/"))
+        if group is None:
+            continue
+        lo, hi = (math.radians(v) for v in cfg.joints[group].range_deg)
+        assert m.jnt_range[j][0] >= lo - 1e-6 and m.jnt_range[j][1] <= hi + 1e-6, name
+        checked += 1
+    assert checked == 12
+
+
+def test_dog_sees_near_edge_and_not_landing(tmp_path):
+    from build_stage2_scene import build_stage2_scene, check_scene_visibility
+
+    # 1. Occluded gap scene (far-side lip z_top=0.08 m) must pass visibility rule strictly.
+    occluded_xml = build_stage2_scene(out_path=tmp_path / "occluded_gap_050.xml", gap_width=0.50, drop=0.40, occluder_lip_z_top=0.08)
+    rep_occ = check_scene_visibility(occluded_xml, landing_z=-0.40)
+    assert rep_occ.near_edge_lidar_hits >= 20, f"Near edge not visible to L1 LiDAR: {rep_occ}"
+    assert rep_occ.landing_lidar_hits == 0, f"Visibility rule violated (L1 hit landing): {rep_occ}"
+    assert rep_occ.landing_depth_hits == 0, f"Visibility rule violated (D435i hit landing): {rep_occ}"
+    assert rep_occ.bird_landing_hits >= 50, f"Bird cannot see landing surface: {rep_occ}"
+
+    # 2. Unoccluded flat gap scene (stage2_gap_050.xml for Plan 2 gap_v4) must be flagged by checker
+    #    as having Dog sensor hits on the landing (proving the checker rejects non-occluded worlds).
+    rep_flat = check_scene_visibility(SCENE_XML, landing_z=-0.15)
+    assert rep_flat.near_edge_lidar_hits >= 20
+    assert rep_flat.landing_lidar_hits > 0 or rep_flat.landing_depth_hits > 0
+    assert rep_flat.bird_landing_hits >= 50

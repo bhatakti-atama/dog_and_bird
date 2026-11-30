@@ -17,7 +17,6 @@ class OracleDogPose(Node):
         self._tf = TransformBroadcaster(self)
 
         self.create_subscription(Odometry, "/ground_truth/dog/odom", self._on_dog_gt, 10)
-        self.create_subscription(Odometry, "/bird/odom", self._on_bird_odom, 10)
         self.get_logger().warn("[ORACLE] oracle_dog_pose active — DO NOT USE FOR EVIDENCE")
 
     def _broadcast_tf(self, msg: Odometry) -> None:

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <stdexcept>
 
+#include <geometry_msgs/msg/transform_stamped.hpp>
 #include <rclcpp_components/register_node_macro.hpp>
 
 namespace dog_bird_sim {
@@ -41,7 +42,10 @@ MujocoSimNode::MujocoSimNode(const rclcpp::NodeOptions& options)
   bird_init_z_ = declare_parameter<double>("bird_init_z", 1.8);
   real_time_factor_ = declare_parameter<double>("real_time_factor", 1.0);
   enable_rendering_ = declare_parameter<bool>("enable_rendering", true);
+  enable_dog_depth_ = declare_parameter<bool>("enable_dog_depth", true);
+  enable_lidar_ = declare_parameter<bool>("enable_lidar", true);
   render_hz_ = declare_parameter<double>("render_hz", 15.0);
+  lidar_hz_ = declare_parameter<double>("lidar_hz", 11.0);
 
   if (scene_xml_.empty() || robot_config_yaml_.empty()) {
     throw std::runtime_error("MujocoSimNode requires scene_xml and robot_config_yaml parameters");
@@ -77,14 +81,20 @@ MujocoSimNode::MujocoSimNode(const rclcpp::NodeOptions& options)
   gt_failure_pub_ = create_publisher<std_msgs::msg::Bool>("/ground_truth/failure_contact", 10);
 
   auto sensor_qos = rclcpp::SensorDataQoS();
-  bird_rgb_pub_ = create_publisher<sensor_msgs::msg::Image>("/bird/camera/image_raw", sensor_qos);
-  bird_rgb_info_pub_ = create_publisher<sensor_msgs::msg::CameraInfo>("/bird/camera/camera_info", sensor_qos);
-  bird_depth_pub_ = create_publisher<sensor_msgs::msg::Image>("/bird/camera/depth/image_raw", sensor_qos);
-  bird_depth_info_pub_ = create_publisher<sensor_msgs::msg::CameraInfo>("/bird/camera/depth/camera_info", sensor_qos);
-  dog_rgb_pub_ = create_publisher<sensor_msgs::msg::Image>("/dog/camera/image_raw", sensor_qos);
-  dog_rgb_info_pub_ = create_publisher<sensor_msgs::msg::CameraInfo>("/dog/camera/camera_info", sensor_qos);
-  dog_depth_pub_ = create_publisher<sensor_msgs::msg::Image>("/dog/camera/depth/image_raw", sensor_qos);
-  dog_depth_info_pub_ = create_publisher<sensor_msgs::msg::CameraInfo>("/dog/camera/depth/camera_info", sensor_qos);
+  auto cam_qos = rclcpp::QoS(5);  // Reliable: compatible with both apriltag_ros (RELIABLE) and SensorDataQoS subs.
+  bird_rgb_pub_ = create_publisher<sensor_msgs::msg::Image>("/bird/camera/image_raw", cam_qos);
+  bird_rgb_info_pub_ = create_publisher<sensor_msgs::msg::CameraInfo>("/bird/camera/camera_info", cam_qos);
+  bird_depth_pub_ = create_publisher<sensor_msgs::msg::Image>("/bird/camera/depth/image_raw", cam_qos);
+  bird_depth_info_pub_ = create_publisher<sensor_msgs::msg::CameraInfo>("/bird/camera/depth/camera_info", cam_qos);
+  dog_rgb_pub_ = create_publisher<sensor_msgs::msg::Image>("/dog/camera/image_raw", cam_qos);
+  dog_rgb_info_pub_ = create_publisher<sensor_msgs::msg::CameraInfo>("/dog/camera/camera_info", cam_qos);
+  dog_depth_pub_ = create_publisher<sensor_msgs::msg::Image>("/dog/camera/depth/image_raw", cam_qos);
+  dog_depth_info_pub_ = create_publisher<sensor_msgs::msg::CameraInfo>("/dog/camera/depth/camera_info", cam_qos);
+  dog_lidar_pub_ = create_publisher<sensor_msgs::msg::PointCloud2>("/dog/lidar/points", sensor_qos);
+
+  static_tf_broadcaster_ = std::make_unique<tf2_ros::StaticTransformBroadcaster>(this);
+  tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(this);
+  publish_static_sensor_tfs();
 
   // Subscribers
   dog_cmd_vel_sub_ = create_subscription<geometry_msgs::msg::Twist>(
@@ -143,13 +153,22 @@ MujocoSimNode::MujocoSimNode(const rclcpp::NodeOptions& options)
       dog_rgb_pub_->publish(std::move(img));
       dog_rgb_info_pub_->publish(std::move(info));
     };
-    cbs.dog_depth = [this](auto img, auto info) {
-      dog_depth_pub_->publish(std::move(img));
-      dog_depth_info_pub_->publish(std::move(info));
-    };
+    if (enable_dog_depth_) {
+      cbs.dog_depth = [this](auto img, auto info) {
+        dog_depth_pub_->publish(std::move(img));
+        dog_depth_info_pub_->publish(std::move(info));
+      };
+    }
     renderer_ = std::make_unique<EglRenderer>(model_, render_hz_, std::move(cbs));
     renderer_->try_update_state(data_);
     renderer_->start();
+  }
+
+  if (enable_lidar_) {
+    lidar_scanner_ = std::make_unique<LidarL1Scanner>(
+        model_, lidar_hz_, [this](auto cloud) { dog_lidar_pub_->publish(std::move(cloud)); });
+    lidar_scanner_->try_update_state(data_);
+    lidar_scanner_->start();
   }
 
   running_.store(true);
@@ -161,9 +180,57 @@ MujocoSimNode::MujocoSimNode(const rclcpp::NodeOptions& options)
 MujocoSimNode::~MujocoSimNode() {
   running_.store(false);
   if (physics_thread_.joinable()) physics_thread_.join();
+  if (lidar_scanner_) lidar_scanner_->stop();
   if (renderer_) renderer_->stop();
   if (data_) mj_deleteData(data_);
   if (model_) mj_deleteModel(model_);
+}
+
+void MujocoSimNode::publish_static_sensor_tfs() {
+  std::vector<geometry_msgs::msg::TransformStamped> tfs;
+  auto add_cam = [&](const char* mj_name, const char* parent, const char* child) {
+    const int cid = mj_name2id(model_, mjOBJ_CAMERA, mj_name);
+    if (cid < 0) return;
+    geometry_msgs::msg::TransformStamped t;
+    t.header.frame_id = parent;
+    t.child_frame_id = child;
+    t.transform.translation.x = model_->cam_pos[3 * cid + 0];
+    t.transform.translation.y = model_->cam_pos[3 * cid + 1];
+    t.transform.translation.z = model_->cam_pos[3 * cid + 2];
+    double ros_q[4];
+    mj_cam_quat_to_ros_optical_quat(&model_->cam_quat[4 * cid], ros_q);
+    t.transform.rotation.w = ros_q[0];
+    t.transform.rotation.x = ros_q[1];
+    t.transform.rotation.y = ros_q[2];
+    t.transform.rotation.z = ros_q[3];
+    tfs.push_back(t);
+  };
+  auto add_site = [&](const char* mj_name, const char* parent, const char* child) {
+    const int sid = mj_name2id(model_, mjOBJ_SITE, mj_name);
+    if (sid < 0) return;
+    geometry_msgs::msg::TransformStamped t;
+    t.header.frame_id = parent;
+    t.child_frame_id = child;
+    t.transform.translation.x = model_->site_pos[3 * sid + 0];
+    t.transform.translation.y = model_->site_pos[3 * sid + 1];
+    t.transform.translation.z = model_->site_pos[3 * sid + 2];
+    t.transform.rotation.w = model_->site_quat[4 * sid + 0];
+    t.transform.rotation.x = model_->site_quat[4 * sid + 1];
+    t.transform.rotation.y = model_->site_quat[4 * sid + 2];
+    t.transform.rotation.z = model_->site_quat[4 * sid + 3];
+    tfs.push_back(t);
+  };
+
+  add_cam("dog/front_rgb", "dog/base_link", "dog/front_rgb_optical");
+  add_cam("dog/depth_d435i", "dog/base_link", "dog/depth_d435i_optical");
+  add_site("dog/lidar_l1", "dog/base_link", "dog/lidar_l1");
+  add_site("dog/apriltag", "dog/base_link", "dog/apriltag");
+  add_cam("bird/gimbal_rgb", "bird/base_link", "bird/gimbal_rgb_optical");
+  add_cam("bird/stereo_depth", "bird/base_link", "bird/stereo_depth_optical");
+
+  if (!tfs.empty() && static_tf_broadcaster_) {
+    static_tf_broadcaster_->sendTransform(tfs);
+  }
 }
 
 void MujocoSimNode::reset_scene() {
@@ -207,6 +274,9 @@ void MujocoSimNode::physics_loop() {
     mj_forward(model_, data_);
     if (renderer_) {
       renderer_->try_update_state(data_);
+    }
+    if (lidar_scanner_) {
+      lidar_scanner_->try_update_state(data_);
     }
 
     publish_state();
@@ -265,6 +335,15 @@ void MujocoSimNode::publish_state() {
     imu.linear_acceleration.y = data_->sensordata[aadr + 1];
     imu.linear_acceleration.z = data_->sensordata[aadr + 2];
   }
+  imu.orientation_covariance[0] = 0.005;
+  imu.orientation_covariance[4] = 0.005;
+  imu.orientation_covariance[8] = 0.01;
+  imu.angular_velocity_covariance[0] = 0.005;
+  imu.angular_velocity_covariance[4] = 0.005;
+  imu.angular_velocity_covariance[8] = 0.005;
+  imu.linear_acceleration_covariance[0] = 0.05;
+  imu.linear_acceleration_covariance[4] = 0.05;
+  imu.linear_acceleration_covariance[8] = 0.05;
   imu_pub_->publish(imu);
 
   DogMode mode_snap;
@@ -319,7 +398,18 @@ void MujocoSimNode::publish_state() {
     odom.twist.twist.angular.z = bp.ang_vel[2];
     return odom;
   };
-  bird_odom_pub_->publish(fill_bird(bird_ctrl_.noisy_odom_pose(data_)));
+  const auto bird_odom_msg = fill_bird(bird_ctrl_.noisy_odom_pose(data_));
+  bird_odom_pub_->publish(bird_odom_msg);
+  if (tf_broadcaster_) {
+    geometry_msgs::msg::TransformStamped bt;
+    bt.header = bird_odom_msg.header;
+    bt.child_frame_id = bird_odom_msg.child_frame_id;
+    bt.transform.translation.x = bird_odom_msg.pose.pose.position.x;
+    bt.transform.translation.y = bird_odom_msg.pose.pose.position.y;
+    bt.transform.translation.z = bird_odom_msg.pose.pose.position.z;
+    bt.transform.rotation = bird_odom_msg.pose.pose.orientation;
+    tf_broadcaster_->sendTransform(bt);
+  }
   gt_bird_odom_pub_->publish(fill_bird(bird_ctrl_.ground_truth_pose(data_)));
 
   // /ground_truth/failure_contact

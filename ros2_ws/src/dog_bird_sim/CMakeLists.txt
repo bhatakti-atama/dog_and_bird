@@ -18,6 +18,7 @@ find_package(nav_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(rosgraph_msgs REQUIRED)
 find_package(grid_map_msgs REQUIRED)
+find_package(tf2_ros REQUIRED)
 find_package(yaml_cpp_vendor REQUIRED)
 find_package(yaml-cpp REQUIRED)
 find_package(dog_bird_interfaces REQUIRED)
@@ -44,6 +45,7 @@ add_library(dog_bird_sim_core SHARED
   src/robot_config.cpp
   src/bird_controller.cpp
   src/policy_runner.cpp
+  src/lidar_l1.cpp
 )
 target_include_directories(dog_bird_sim_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -59,6 +61,7 @@ target_link_libraries(dog_bird_sim_core
 ament_target_dependencies(dog_bird_sim_core
   grid_map_msgs
   geometry_msgs
+  sensor_msgs
 )
 set_target_properties(dog_bird_sim_core PROPERTIES
   BUILD_RPATH "${MUJOCO_ROOT}/lib;${ONNXRUNTIME_ROOT}/lib"
@@ -85,6 +88,7 @@ ament_target_dependencies(dog_bird_sim_component
   sensor_msgs
   rosgraph_msgs
   grid_map_msgs
+  tf2_ros
   dog_bird_interfaces
 )
 rclcpp_components_register_nodes(dog_bird_sim_component "dog_bird_sim::MujocoSimNode")
@@ -118,6 +122,10 @@ if(BUILD_TESTING)
 
   ament_add_gtest(test_robot_config test/test_robot_config.cpp)
   target_link_libraries(test_robot_config dog_bird_sim_core)
+
+  ament_add_gtest(test_sensor_tf_and_lidar test/test_sensor_tf_and_lidar.cpp)
+  target_link_libraries(test_sensor_tf_and_lidar dog_bird_sim_core)
+  target_compile_definitions(test_sensor_tf_and_lidar PRIVATE DOGBIRD_REPO_ROOT="${DOGBIRD_REPO_ROOT}")
   target_compile_definitions(test_robot_config PRIVATE DOGBIRD_REPO_ROOT="${DOGBIRD_REPO_ROOT}")
 
   ament_add_gtest(test_bird_controller test/test_bird_controller.cpp)

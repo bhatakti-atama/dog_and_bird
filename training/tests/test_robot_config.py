@@ -71,3 +71,17 @@ def test_missing_velocity_limit_rejected(tmp_path):
     p = tmp_path / "bad.yaml"; p.write_text(bad)
     with pytest.raises(ValueError, match="calf"):
         load_robot_config(p)
+
+
+def test_sensor_mounts_populated():
+    cfg = load_robot_config(DEFAULT_ROBOT_CONFIG)
+    for name in ("lidar_l1", "depth_d435i", "front_rgb"):
+        assert name in cfg.sensor_mounts, f"missing sensor mount {name}"
+        m = cfg.sensor_mounts[name]
+        assert m["parent_body"] == "base_link"
+        pos = m["pos"]
+        quat = m["quat"]
+        assert isinstance(pos, list) and len(pos) == 3
+        assert isinstance(quat, list) and len(quat) == 4
+        norm = math.sqrt(sum(float(v) ** 2 for v in quat))
+        assert abs(norm - 1.0) < 1e-4, f"{name} quat not unit-norm: {norm}"

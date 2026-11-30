@@ -30,12 +30,17 @@ def _reset_normalizer(state_dict: dict) -> dict:
 
 
 def make_init_checkpoint(
-    src: Path, dst: Path, lr: float = _DEFAULT_LR, min_std: float = _DEFAULT_MIN_STD
+    src: Path,
+    dst: Path,
+    lr: float = _DEFAULT_LR,
+    min_std: float = _DEFAULT_MIN_STD,
+    keep_normalizer: bool = False,
 ) -> Path:
     data = torch.load(src, map_location="cpu", weights_only=False)
-    for key in ("actor_state_dict", "critic_state_dict"):
-        if key in data and isinstance(data[key], dict):
-            data[key] = _reset_normalizer(data[key])
+    if not keep_normalizer:
+        for key in ("actor_state_dict", "critic_state_dict"):
+            if key in data and isinstance(data[key], dict):
+                data[key] = _reset_normalizer(data[key])
     if "actor_state_dict" in data and isinstance(data["actor_state_dict"], dict):
         actor_sd = dict(data["actor_state_dict"])
         if "distribution.std_param" in actor_sd:
@@ -43,7 +48,8 @@ def make_init_checkpoint(
         data["actor_state_dict"] = actor_sd
     if "optimizer_state_dict" in data and isinstance(data["optimizer_state_dict"], dict):
         opt = dict(data["optimizer_state_dict"])
-        opt["state"] = {}
+        if not keep_normalizer:
+            opt["state"] = {}
         opt["param_groups"] = [{**pg, "lr": lr} for pg in opt.get("param_groups", [])]
         data["optimizer_state_dict"] = opt
     data["iter"] = 0

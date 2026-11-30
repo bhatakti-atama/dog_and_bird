@@ -80,3 +80,63 @@ def drop_settle(
             mjw.step(wm, wd)
         return wd.qpos.numpy()[0, :3].copy()
     raise ValueError(f"unknown backend {backend!r}")
+
+
+def scene_for_edge_strike(seed: int = 0, difficulty: float = 0.8) -> str:
+    """MJCF XML placing the Go2 in free air inside the gap just before the landing edge."""
+    from mjlab.entity.entity import Entity
+    from src.assets.robots.unitree_go2.go2_constants import get_go2_robot_cfg
+
+    spec = Entity(get_go2_robot_cfg()).spec
+    spec.meshdir = os.path.join(spec.modelfiledir, spec.meshdir)
+
+    terrain_cfg = GapDropTerrainCfg(gap_width_range=(0.70, 0.90), roughness_range=(0.0, 0.0))
+    spec.worldbody.add_body(name="terrain")
+    terrain_cfg.function(difficulty, spec, np.random.default_rng(seed))
+
+    size_x, size_y = terrain_cfg.size
+    x_land = terrain_cfg.takeoff_length + _lerp(terrain_cfg.gap_width_range, difficulty)
+    drop = _lerp(terrain_cfg.drop_range, difficulty)
+    key = spec.keys[0]
+    qpos = np.array(key.qpos, dtype=float)
+    # Spawn cleanly in free air (no t=0 penetration) so front calves/knees strike the landing edge.
+    qpos[:3] = [x_land - 0.30, size_y / 2.0, -drop + 0.16]
+    key.qpos = qpos
+    return spec.to_xml()
+
+
+def edge_strike_window(
+    model_xml_string: str,
+    backend: Literal["cpu", "warp"],
+    vx: float = 1.5,
+    steps: int = 50,
+) -> tuple[np.ndarray, int]:
+    """Launch Go2 horizontally into a landing edge and record base xyz over a short window (0.25 s).
+
+    Returns (traj_xyz [steps, 3], num_contact_steps).
+    """
+    m, d = _model_and_initial_data(model_xml_string)
+    assert d.ncon == 0, f"Initial state must be penetration-free, got {d.ncon} contacts at t=0"
+    d.qvel[0] = vx
+    mujoco.mj_forward(m, d)
+    traj = np.zeros((steps, 3), dtype=np.float64)
+    contact_steps = 0
+    if backend == "cpu":
+        for i in range(steps):
+            mujoco.mj_step(m, d)
+            traj[i] = d.qpos[:3]
+            if d.ncon > 0:
+                contact_steps += 1
+        return traj, contact_steps
+    if backend == "warp":
+        import mujoco_warp as mjw
+
+        wm = mjw.put_model(m)
+        wd = mjw.put_data(m, d, nworld=1)
+        for i in range(steps):
+            mjw.step(wm, wd)
+            traj[i] = wd.qpos.numpy()[0, :3]
+            if int(wd.nacon.numpy()[0]) > 0:
+                contact_steps += 1
+        return traj, contact_steps
+    raise ValueError(f"unknown backend {backend!r}")

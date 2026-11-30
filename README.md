@@ -39,23 +39,26 @@ It's built as a showcase that also holds up to research scrutiny. Everything run
 
 The work is built in stages that **each end in something you can show**, with the riskiest part (the jump itself) first. Early stages use clearly labelled *oracle* stand-ins (simulator ground truth in place of perception), so the full mission runs end to end from Stage 1. Each later stage swaps a stand-in for the real component. Evidence and the final video always run in real mode.
 
-### Where we are now (Stage 0 complete)
+### Where we are now (Stage 1 complete)
 
-![Unitree Go2 EDU standing jump across a 0.80 m drop-down gap](docs/media/2026-11-29_plan-2-gap-jump_4655dfb/gap_jump_side_0.80m.gif)
+![Stage 1 ORACLE demo: Bird gimbal RGB and Dog front RGB during walk-freeze-jump across a 0.50 m drop-down gap](docs/media/2026-11-30_plan-3-stage1-oracle/stage1_oracle_demo.gif)
 
-*Strict 0-N standing jump across a 0.80 m drop-down gap in MuJoCo (Unitree Go2 EDU real torque/velocity/joint limits, zero trunk or knee contact, 2 s post-landing hold).*
+*Stage 1 live ROS 2 Jazzy demo (**ORACLE mode**, development stand-ins): Skydio X2 tracks Unitree Go2 EDU in companion buddy position (`z = 1.49 m`) while Go2 walks 1.5 m to the edge, freezes `/fused_map`, clears the 0.50 m / 0.15 m drop-down gap with 0 trunk/knee contact (`0.073 m` target error, 2 s hold), at `1.02×` real-time with 4 live 15 Hz EGL cameras.*
 
 What is built and verified so far:
 - **Plan 1 — Training foundations:** Built the isolated Python 3.11 `mjlab` (MuJoCo Warp) training stack outside ROS, locked real Go2 EDU actuator and joint limits in [`config/robots/go2_edu.yaml`](config/robots/go2_edu.yaml), implemented procedural gap-and-drop terrains with automatic landing-visibility checks, and benchmarked the off-the-shelf `parkour_mjlab` (PIE) baseline (max 0.30 m gap, with a run-up).
-- **Plan 2 — Standing-jump policy & CPU–GPU parity:** Trained a symmetric Go2 standing-jump policy across real drop-down gaps (`0.10–1.00 m` gap, `0.05–0.40 m` drop) with strict 0-N zero trunk/knee contact, exported it to ONNX, and verified a standalone CPU MuJoCo runner (`sim2sim.py`) within **< 2 cm** of MuJoCo Warp on a live jump.
-- **Measured jump envelope ([`config/jump_envelope.yaml`](config/jump_envelope.yaml)):** In CPU MuJoCo ONNX (50 trials/cell, ≥90% threshold), Go2 clears **0.60 m at 100%** across all four drops (`0.05, 0.15, 0.25, 0.40 m`) and **0.70 m at 94%** at a 0.05 m drop — more than double the PIE baseline and above the 0.50 m gate, confirming Go2 EDU can carry the full project. See the [40-cell envelope heatmap](docs/media/2026-11-29_plan-2-gap-jump_4655dfb/envelope_table.png) and [Plan 2 verification media](docs/media/2026-11-29_plan-2-gap-jump_4655dfb/README.md).
-- **Next up (Stage 1 / Plan 3):** MuJoCo C++ simulator node, ROS 2 Jazzy wiring, Bird companion flight, and oracle-mode end-to-end jump demo.
+- **Plan 2 — Standing-jump policy & CPU–GPU parity:** Trained a symmetric Go2 standing-jump policy (`gap_v4`) across drop-down gaps (`0.10–1.00 m`) with strict 0-N zero trunk/knee contact, exported it to ONNX, and verified < 2 cm CPU-vs-Warp parity. **Measured jump envelope ([`config/jump_envelope.yaml`](config/jump_envelope.yaml)):** **0.60 m at 100%** across all four drops (`0.05–0.40 m`) and **0.70 m at 94%** (0.05 m drop) — see the [0.80 m jump clip](docs/media/2026-11-29_plan-2-gap-jump_4655dfb/gap_jump_side_0.80m.gif) and [40-cell envelope heatmap](docs/media/2026-11-29_plan-2-gap-jump_4655dfb/envelope_table.png).
+- **Plan 3 — C++ MuJoCo simulator node, ROS 2 Jazzy plumbing & Bird companion flight:**
+  - Tested PIE as a walker (`2/10` waypoint gate, `0/6` omnidirectional suite) and trained `DogBird-GO2-Walk` (`walk_v1`) with real DC-motor limits (**10/10** waypoint gate, `0.062 m` mean error, **6/6** omnidirectional suite, `0.15 ms/step`; [walk demo](docs/media/2026-11-30_plan-3-walk-v1/walk_v1_waypoint.gif)).
+  - Built native ROS 2 Jazzy workspace (`ros2_ws/`): `dog_bird_interfaces` (`Jump.action`, `RouteDecision.msg`), `dog_bird_sim` (C++ `rclcpp_components` MuJoCo 3.11.0 + lockstep 50 Hz ONNX walk/jump runner + 200 Hz Skydio X2 PID + dedicated 15 Hz EGL camera thread), `dog_bird_planner` (`dog_commander`, `bird_flight`), and `dog_bird_bringup` (`oracle_dog_pose`, `oracle_map`, `gt_quarantine_guard`, `stage1_sim.launch.py`, `stage1.rviz`).
+  - Verified full Stage 1 E2E ORACLE mission (`PASS`, `0` quarantine violations, `1.02×` RTF, `15.5 Hz` EGL cameras, `13/13` ROS tests + `15/15` training parity/config/walk tests).
+- **Next up (Stage 2 / Plan 4):** Real perception and height-map fusion (`elevation_mapping_cupy` tested first vs custom `grid_map` fallback, AprilTag localisation + `robot_localization`, Unitree L1 LiDAR ray-casting, and running in `mode:=real`).
 
 | Stage | Plans | Demo at the end | Status |
 | --- | --- | --- | --- |
 | Design | | | ✅ Approved (2026-11-27) |
-| 0. Jump first | 1. Training foundations · 2. Jump experiment | Go2 standing jumps onto lower platforms with real joint limits; first measured jump range | ✅ **Stage 0 done** (Plan 1 & Plan 2 complete: Go2 clears **0.60 m** at 100% across all drops and **0.70 m** at 94% in CPU MuJoCo under strict 0-N contact; <2 cm CPU–Warp parity) |
-| 1. Both robots, wired up | 3. Simulator node, ROS, Bird companion flight | Bird follows the Dog; Dog walks and jumps using oracle map and pose; RViz | ⏳ |
+| 0. Jump first | 1. Training foundations · 2. Jump experiment | Go2 standing jumps onto lower platforms with real joint limits; first measured jump range | ✅ **Stage 0 done** (Go2 clears **0.60 m** at 100% across all drops and **0.70 m** at 94% in CPU MuJoCo under strict 0-N contact; <2 cm CPU–Warp parity) |
+| 1. Both robots, wired up | 3. Simulator node, ROS, Bird companion flight | Bird follows the Dog; Dog walks and jumps using oracle map and pose; RViz | ✅ **Stage 1 done** (C++ MuJoCo 3.11 + ONNX walk/jump + 15 Hz EGL cameras + Bird PID + quarantine guard; live E2E ORACLE walk→freeze→0.50 m jump **PASS**, `0.073 m` err, `1.02×` RTF) |
 | 2. Real eyes | 4. Perception and fusion | Map built live from both robots, coloured by source; jump on the real map | ⏳ |
 | 3. Rough landings | 5. Full jump policy | Jumps onto rubble the Dog never saw | ⏳ |
 | 4. Real decisions | 6. Survey, planner, mission | Full mission: survey, refuse a gap, detour, jump, reach the target | ⏳ |
@@ -71,6 +74,21 @@ What is built and verified so far:
 - **[Design](docs/specs/2026-11-27-bird-guided-blind-jump/README.md):** the full approved design, split into topic files. It covers the decisions and the alternatives rejected, the sensors checked against the real robots, related work, and hardware.
 - **[Plan 1](docs/plans/2026-11-27-plan-1-training-foundations.md)** & **[Plan 1 lessons](docs/lessons/2026-11-27-plan-1-training-foundations.md)**
 - **[Plan 2](docs/plans/2026-11-28-plan-2-jump-experiment.md)** & **[Plan 2 lessons](docs/lessons/2026-11-29-plan-2-jump-experiment.md)**
+- **[Plan 3](docs/plans/2026-11-30-plan-3-sim-ros-bird.md)** & **[Plan 3 lessons](docs/lessons/2026-11-30-plan-3-sim-ros-bird.md)**
+
+## Running Stage 1 (ORACLE mode)
+
+```bash
+# 1. Install pinned MuJoCo 3.11.0 + ONNX Runtime 1.22.0 C++ SDKs (outside git)
+./scripts/install_cpp_deps.sh
+
+# 2. Build the ROS 2 Jazzy workspace
+source /opt/ros/jazzy/setup.bash
+cd ros2_ws && colcon build && source install/setup.bash
+
+# 3. Launch Stage 1 simulator + Bird companion + RViz (ORACLE mode)
+ros2 launch dog_bird_bringup stage1_sim.launch.py mode:=oracle rviz:=true
+```
 
 ## Requirements
 

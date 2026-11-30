@@ -31,20 +31,28 @@ joints:
     range_deg: [-156, -48]
     velocity_rad_s: 15.70
 
-# Mount poses: fill from Unitree's Go2 description in Plan 3. Never guess.
+# Mount poses relative to base_link (MuJoCo [w, x, y, z] quaternion convention).
+# Sources (checked 2026-11-30):
+# - lidar_l1: unitree_ros/robots/go2_description/urdf/go2_description.urdf lines 748-750
+#   (radar_joint: xyz="0.28945 0 -0.046825", rpy="0 2.8782 0")
+# - front_rgb: unitree_ros/robots/go2_description/urdf/go2_description.urdf lines 754-755
+#   (front_camera_joint: xyz="0.32715 -0.00003 0.04297", rpy="0 0 0")
+# - depth_d435i: Go2 EDU RealSense D435i top-head mount above front_camera, matching
+#   parkour_mjlab/deploy/pie/sim2sim/contract.py DEPTH_CAMERA_POS (0.332784, 0.0, 0.074446)
+#   tilted downward 15 deg (pitch = +0.2618 rad) to cover near-edge approach.
 sensor_mounts:
   lidar_l1:
     parent_body: base_link
-    pos: null
-    quat: null
+    pos: [0.28945, 0.0, -0.046825]
+    quat: [0.131325, 0.0, 0.991340, 0.0]
   depth_d435i:
     parent_body: base_link
-    pos: null
-    quat: null
+    pos: [0.332784, 0.0, 0.074446]
+    quat: [0.991445, 0.0, 0.130526, 0.0]
   front_rgb:
     parent_body: base_link
-    pos: null
-    quat: null
+    pos: [0.32715, -0.00003, 0.04297]
+    quat: [1.0, 0.0, 0.0, 0.0]
 
 # LiDAR-only ablation, as on a Go2 X.
 variants:

@@ -78,7 +78,13 @@ def child_max_iterations(run_dir: Path, total: int) -> int:
     return total if i is None else total - i
 
 
-def prepare_init(run_dir: Path, init_checkpoint: Path) -> None:
+def prepare_init(
+    run_dir: Path,
+    init_checkpoint: Path,
+    lr: float = 1.0e-3,
+    min_std: float = 0.35,
+    keep_normalizer: bool = False,
+) -> None:
     """Seed a new run with another stage's weights: <run_dir>/0000_init/model_0.pt.
 
     Does nothing once the run has a checkpoint, so a resumed run is never re-seeded.
@@ -86,7 +92,13 @@ def prepare_init(run_dir: Path, init_checkpoint: Path) -> None:
     from dogbird_training.warm_start import make_init_checkpoint
 
     if newest_checkpoint(run_dir) is None:
-        make_init_checkpoint(init_checkpoint, Path(run_dir) / "0000_init" / "model_0.pt")
+        make_init_checkpoint(
+            init_checkpoint,
+            Path(run_dir) / "0000_init" / "model_0.pt",
+            lr=lr,
+            min_std=min_std,
+            keep_normalizer=keep_normalizer,
+        )
 
 
 def _child_args(task_id: str, args, run_dir: Path, segment: int) -> list[str]:
@@ -120,12 +132,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-crashes", type=int, default=5)
     parser.add_argument("--init-checkpoint", type=Path, default=None,
                         help="start from another stage's checkpoint (weights only; counters reset)")
+    parser.add_argument("--keep-normalizer", action="store_true",
+                        help="preserve obs_normalizer statistics for same-stage fine-tuning")
+    parser.add_argument("--min-std", type=float, default=0.35,
+                        help="minimum action std clamp on init checkpoint")
+    parser.add_argument("--init-lr", type=float, default=1.0e-3,
+                        help="initial learning rate on init checkpoint")
     args = parser.parse_args(argv)
 
     run_dir = run_dir_for(args.task_id, args.run_name)
     run_dir.mkdir(parents=True, exist_ok=True)
     if args.init_checkpoint is not None:
-        prepare_init(run_dir, args.init_checkpoint.expanduser().resolve())
+        prepare_init(
+            run_dir,
+            args.init_checkpoint.expanduser().resolve(),
+            lr=args.init_lr,
+            min_std=args.min_std,
+            keep_normalizer=args.keep_normalizer,
+        )
     crash_log = run_dir / "crashes.log"
     consecutive, segment = 0, 0
     while (remaining := remaining_iterations(run_dir, args.total_iterations)) > 0:

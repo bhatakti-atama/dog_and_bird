@@ -1,0 +1,246 @@
+<mujoco model="dog_bird_stage1">
+  <compiler angle="radian"/>
+
+  <option timestep="0.005" integrator="implicitfast"/>
+
+  <default>
+    <default class="dog/main">
+      <default class="dog/go2">
+        <site group="5" rgba="1 0 0 1"/>
+        <default class="dog/visual">
+          <geom type="mesh" contype="0" conaffinity="0" group="2" density="0"/>
+        </default>
+        <default class="dog/collision">
+          <geom condim="6" group="3" priority="1"/>
+        </default>
+      </default>
+    </default>
+    <default class="bird/main">
+      <default class="bird/x2">
+        <mesh scale="0.01 0.01 0.01"/>
+        <site group="5"/>
+        <general ctrlrange="0 13"/>
+        <default class="bird/visual">
+          <geom type="mesh" contype="0" conaffinity="0" group="2"/>
+        </default>
+        <default class="bird/collision">
+          <geom type="box" group="3"/>
+          <default class="bird/rotor">
+            <geom size="0.13 0.13 0.01" type="ellipsoid"/>
+          </default>
+        </default>
+      </default>
+    </default>
+  </default>
+
+  <asset>
+    <texture type="skybox" colorspace="auto" name="skybox" builtin="gradient" rgb1="0.45 0.65 0.85" rgb2="0.12 0.16 0.22" width="512" height="3072"/>
+    <texture type="2d" colorspace="linear" name="bird/X2_lowpoly_texture_SpinningProps_1024" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/ros2_ws/src/dog_bird_sim/assets/skydio_x2/assets/X2_lowpoly_texture_SpinningProps_1024.png"/>
+    <material name="dog/metal" rgba="0.9 0.95 0.95 1"/>
+    <material name="dog/black" rgba="0 0 0 1"/>
+    <material name="dog/white"/>
+    <material name="dog/gray" rgba="0.671705 0.692426 0.77427 1"/>
+    <material name="bird/phong3SG" texture="bird/X2_lowpoly_texture_SpinningProps_1024"/>
+    <material name="bird/invisible" rgba="0 0 0 0"/>
+    <mesh name="dog/base_0" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/base_0.obj"/>
+    <mesh name="dog/base_1" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/base_1.obj"/>
+    <mesh name="dog/base_2" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/base_2.obj"/>
+    <mesh name="dog/base_3" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/base_3.obj"/>
+    <mesh name="dog/base_4" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/base_4.obj"/>
+    <mesh name="dog/hip_0" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/hip_0.obj"/>
+    <mesh name="dog/hip_1" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/hip_1.obj"/>
+    <mesh name="dog/thigh_0" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/thigh_0.obj"/>
+    <mesh name="dog/thigh_1" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/thigh_1.obj"/>
+    <mesh name="dog/thigh_mirror_0" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/thigh_mirror_0.obj"/>
+    <mesh name="dog/thigh_mirror_1" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/thigh_mirror_1.obj"/>
+    <mesh name="dog/calf_0" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/calf_0.obj"/>
+    <mesh name="dog/calf_1" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/calf_1.obj"/>
+    <mesh name="dog/calf_mirror_0" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/calf_mirror_0.obj"/>
+    <mesh name="dog/calf_mirror_1" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/calf_mirror_1.obj"/>
+    <mesh name="dog/foot" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/foot.obj"/>
+    <mesh name="bird/X2_lowpoly" class="bird/x2" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/ros2_ws/src/dog_bird_sim/assets/skydio_x2/assets/X2_lowpoly.obj"/>
+  </asset>
+
+  <worldbody>
+    <light pos="3 2 6" dir="0 0 -1" type="directional" diffuse="0.8 0.8 0.8"/>
+    <light pos="0 -3 4" dir="0.303046 0.505076 -0.808122" diffuse="0.4 0.4 0.4"/>
+    <body name="terrain">
+      <geom size="2 2 1" pos="2 2 -1" type="box" rgba="0.55 0.55 0.55 1"/>
+      <geom size="0.25 2 0.05" pos="4.25 2 -2.05" type="box" rgba="0.15 0.15 0.15 1"/>
+      <geom size="2.25 2 0.925" pos="6.75 2 -1.075" type="box" rgba="0.35 0.6 0.95 1"/>
+    </body>
+    <frame name="dog_mount">
+      <body name="dog/base_link" childclass="dog/go2" pos="0 0 0.445">
+        <inertial pos="0.021112 0 -0.005366" quat="-0.000543471 0.713435 -0.00173769 0.700719" mass="6.921" diaginertia="0.107027 0.0980771 0.0244531"/>
+        <joint name="dog/floating_base_joint" type="free"/>
+        <geom class="dog/visual" material="dog/black" mesh="dog/base_0"/>
+        <geom class="dog/visual" material="dog/black" mesh="dog/base_1"/>
+        <geom class="dog/visual" material="dog/black" mesh="dog/base_2"/>
+        <geom class="dog/visual" material="dog/white" mesh="dog/base_3"/>
+        <geom class="dog/visual" material="dog/gray" mesh="dog/base_4"/>
+        <geom name="dog/base1_collision" class="dog/collision" size="0.1881 0.04675 0.057" type="box" conaffinity="0" condim="1" priority="0"/>
+        <geom name="dog/base2_collision" class="dog/collision" size="0.05 0.045" pos="0.285 0 0.01" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+        <geom name="dog/base3_collision" class="dog/collision" size="0.047" pos="0.293 0 -0.06" conaffinity="0" condim="1" priority="0"/>
+        <geom name="dog/apriltag_plate" size="0.06 0.06 0.002" pos="0 0 0.062" type="box" contype="0" conaffinity="0" group="2" mass="0" rgba="0.95 0.95 0.95 1"/>
+        <geom name="dog/apriltag_inner" size="0.042 0.042 0.0005" pos="0 0 0.0642" type="box" contype="0" conaffinity="0" group="2" mass="0" rgba="0.08 0.08 0.08 1"/>
+        <site name="dog/imu" pos="-0.02557 0 0.04232"/>
+        <site name="dog/scan_center" pos="0.7 0 0"/>
+        <site name="dog/lidar_l1" pos="0.28945 0 -0.046825" quat="0.131325 0 0.991339 0" size="0.015"/>
+        <camera name="dog/front_rgb" pos="0.32715 -3e-05 0.04297" quat="-0.5 -0.5 0.5 0.5" fovy="75"/>
+        <camera name="dog/depth_d435i" pos="0.332784 0 0.074446" quat="0.560986 0.430459 -0.430459 -0.560986" fovy="57"/>
+        <body name="dog/FL_hip" pos="0.1934 0.0465 0">
+          <inertial pos="-0.0054 0.00194 -0.000105" quat="0.497014 0.499245 0.505462 0.498237" mass="0.678" diaginertia="0.00088403 0.000596003 0.000479967"/>
+          <joint name="dog/FL_hip_joint" pos="0 0 0" axis="1 0 0" range="-1.0472 1.0472" armature="0.01"/>
+          <geom class="dog/visual" material="dog/metal" mesh="dog/hip_0"/>
+          <geom class="dog/visual" material="dog/gray" mesh="dog/hip_1"/>
+          <geom name="dog/FL_hip_collision" class="dog/collision" size="0.046 0.02" pos="0 0.08 0" quat="0.707107 0.707107 0 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+          <body name="dog/FL_thigh" pos="0 0.0955 0">
+            <inertial pos="-0.00374 -0.0223 -0.0327" quat="0.829533 0.0847635 -0.0200632 0.551623" mass="1.152" diaginertia="0.00594973 0.00584149 0.000878787"/>
+            <joint name="dog/FL_thigh_joint" pos="0 0 0" axis="0 1 0" range="-1.5708 3.4907" armature="0.01"/>
+            <geom class="dog/visual" material="dog/metal" mesh="dog/thigh_0"/>
+            <geom class="dog/visual" material="dog/gray" mesh="dog/thigh_1"/>
+            <geom name="dog/FL_thigh_collision" class="dog/collision" size="0.1065 0.01225 0.017" pos="0 0 -0.1065" quat="0.707107 0 0.707107 0" type="box" conaffinity="0" condim="1" priority="0"/>
+            <body name="dog/FL_calf" pos="0 0 -0.213">
+              <inertial pos="0.00629595 -0.000622121 -0.141417" quat="0.710672 0.00154099 -0.00450087 0.703508" mass="0.241352" diaginertia="0.0014901 0.00146356 5.31397e-05"/>
+              <joint name="dog/FL_calf_joint" pos="0 0 0" axis="0 1 0" range="-2.7227 -0.83776" armature="0.02"/>
+              <geom class="dog/visual" material="dog/gray" mesh="dog/calf_0"/>
+              <geom class="dog/visual" material="dog/black" mesh="dog/calf_1"/>
+              <geom name="dog/FL_calf1_collision" class="dog/collision" size="0.012 0.06" pos="0.008 0 -0.06" quat="0.994493 0 -0.104807 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+              <geom name="dog/FL_calf2_collision" class="dog/collision" size="0.011 0.0325" pos="0.02 0 -0.148" quat="0.999688 0 0.0249974 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+              <geom class="dog/visual" pos="0 0 -0.213" quat="1 0 0 0" material="dog/black" mesh="dog/foot"/>
+              <geom name="dog/FL_foot_collision" class="dog/collision" size="0.022" pos="0 0 -0.213" conaffinity="0" condim="3" friction="0.6" solimp="0.9 0.95 0.023"/>
+              <site name="dog/FL" pos="0 0 -0.213" size="0.022"/>
+            </body>
+          </body>
+        </body>
+        <body name="dog/FR_hip" pos="0.1934 -0.0465 0">
+          <inertial pos="-0.0054 -0.00194 -0.000105" quat="0.498237 0.505462 0.499245 0.497014" mass="0.678" diaginertia="0.00088403 0.000596003 0.000479967"/>
+          <joint name="dog/FR_hip_joint" pos="0 0 0" axis="1 0 0" range="-1.0472 1.0472" armature="0.01"/>
+          <geom class="dog/visual" quat="4.63268e-05 1 0 0" material="dog/metal" mesh="dog/hip_0"/>
+          <geom class="dog/visual" quat="4.63268e-05 1 0 0" material="dog/gray" mesh="dog/hip_1"/>
+          <geom name="dog/FR_hip_collision" class="dog/collision" size="0.046 0.02" pos="0 -0.08 0" quat="0.707107 0.707107 0 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+          <body name="dog/FR_thigh" pos="0 -0.0955 0">
+            <inertial pos="-0.00374 0.0223 -0.0327" quat="0.551623 -0.0200632 0.0847635 0.829533" mass="1.152" diaginertia="0.00594973 0.00584149 0.000878787"/>
+            <joint name="dog/FR_thigh_joint" pos="0 0 0" axis="0 1 0" range="-1.5708 3.4907" armature="0.01"/>
+            <geom class="dog/visual" material="dog/metal" mesh="dog/thigh_mirror_0"/>
+            <geom class="dog/visual" material="dog/gray" mesh="dog/thigh_mirror_1"/>
+            <geom name="dog/FR_thigh_collision" class="dog/collision" size="0.1065 0.01225 0.017" pos="0 0 -0.1065" quat="0.707107 0 0.707107 0" type="box" conaffinity="0" condim="1" priority="0"/>
+            <body name="dog/FR_calf" pos="0 0 -0.213">
+              <inertial pos="0.00629595 0.000622121 -0.141417" quat="0.703508 -0.00450087 0.00154099 0.710672" mass="0.241352" diaginertia="0.0014901 0.00146356 5.31397e-05"/>
+              <joint name="dog/FR_calf_joint" pos="0 0 0" axis="0 1 0" range="-2.7227 -0.83776" armature="0.02"/>
+              <geom class="dog/visual" material="dog/gray" mesh="dog/calf_mirror_0"/>
+              <geom class="dog/visual" material="dog/black" mesh="dog/calf_mirror_1"/>
+              <geom name="dog/FR_calf1_collision" class="dog/collision" size="0.013 0.06" pos="0.01 0 -0.06" quat="0.995004 0 -0.0998334 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+              <geom name="dog/FR_calf2_collision" class="dog/collision" size="0.011 0.0325" pos="0.02 0 -0.148" quat="0.999688 0 0.0249974 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+              <geom class="dog/visual" pos="0 0 -0.213" quat="1 0 0 0" material="dog/black" mesh="dog/foot"/>
+              <geom name="dog/FR_foot_collision" class="dog/collision" size="0.022" pos="0 0 -0.213" conaffinity="0" condim="3" friction="0.6" solimp="0.9 0.95 0.023"/>
+              <site name="dog/FR" pos="0 0 -0.213" size="0.022"/>
+            </body>
+          </body>
+        </body>
+        <body name="dog/RL_hip" pos="-0.1934 0.0465 0">
+          <inertial pos="0.0054 0.00194 -0.000105" quat="0.505462 0.498237 0.497014 0.499245" mass="0.678" diaginertia="0.00088403 0.000596003 0.000479967"/>
+          <joint name="dog/RL_hip_joint" pos="0 0 0" axis="1 0 0" range="-1.0472 1.0472" armature="0.01"/>
+          <geom class="dog/visual" quat="4.63268e-05 0 1 0" material="dog/metal" mesh="dog/hip_0"/>
+          <geom class="dog/visual" quat="4.63268e-05 0 1 0" material="dog/gray" mesh="dog/hip_1"/>
+          <geom name="dog/RL_hip_collision" class="dog/collision" size="0.046 0.02" pos="0 0.08 0" quat="0.707107 0.707107 0 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+          <body name="dog/RL_thigh" pos="0 0.0955 0">
+            <inertial pos="-0.00374 -0.0223 -0.0327" quat="0.829533 0.0847635 -0.0200632 0.551623" mass="1.152" diaginertia="0.00594973 0.00584149 0.000878787"/>
+            <joint name="dog/RL_thigh_joint" pos="0 0 0" axis="0 1 0" range="-0.5236 4.5379" armature="0.01"/>
+            <geom class="dog/visual" material="dog/metal" mesh="dog/thigh_0"/>
+            <geom class="dog/visual" material="dog/gray" mesh="dog/thigh_1"/>
+            <geom name="dog/RL_thigh_collision" class="dog/collision" size="0.1065 0.01225 0.017" pos="0 0 -0.1065" quat="0.707107 0 0.707107 0" type="box" conaffinity="0" condim="1" priority="0"/>
+            <body name="dog/RL_calf" pos="0 0 -0.213">
+              <inertial pos="0.00629595 -0.000622121 -0.141417" quat="0.710672 0.00154099 -0.00450087 0.703508" mass="0.241352" diaginertia="0.0014901 0.00146356 5.31397e-05"/>
+              <joint name="dog/RL_calf_joint" pos="0 0 0" axis="0 1 0" range="-2.7227 -0.83776" armature="0.02"/>
+              <geom class="dog/visual" material="dog/gray" mesh="dog/calf_0"/>
+              <geom class="dog/visual" material="dog/black" mesh="dog/calf_1"/>
+              <geom name="dog/RL_calf1_collision" class="dog/collision" size="0.013 0.06" pos="0.01 0 -0.06" quat="0.995004 0 -0.0998334 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+              <geom name="dog/RL_calf2_collision" class="dog/collision" size="0.011 0.0325" pos="0.02 0 -0.148" quat="0.999688 0 0.0249974 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+              <geom class="dog/visual" pos="0 0 -0.213" quat="1 0 0 0" material="dog/black" mesh="dog/foot"/>
+              <geom name="dog/RL_foot_collision" class="dog/collision" size="0.022" pos="0 0 -0.213" conaffinity="0" condim="3" friction="0.6" solimp="0.9 0.95 0.023"/>
+              <site name="dog/RL" pos="0 0 -0.213" size="0.022"/>
+            </body>
+          </body>
+        </body>
+        <body name="dog/RR_hip" pos="-0.1934 -0.0465 0">
+          <inertial pos="0.0054 -0.00194 -0.000105" quat="0.499245 0.497014 0.498237 0.505462" mass="0.678" diaginertia="0.00088403 0.000596003 0.000479967"/>
+          <joint name="dog/RR_hip_joint" pos="0 0 0" axis="1 0 0" range="-1.0472 1.0472" armature="0.01"/>
+          <geom class="dog/visual" quat="2.14617e-09 4.63268e-05 4.63268e-05 -1" material="dog/metal" mesh="dog/hip_0"/>
+          <geom class="dog/visual" quat="2.14617e-09 4.63268e-05 4.63268e-05 -1" material="dog/gray" mesh="dog/hip_1"/>
+          <geom name="dog/RR_hip_collision" class="dog/collision" size="0.046 0.02" pos="0 -0.08 0" quat="0.707107 0.707107 0 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+          <body name="dog/RR_thigh" pos="0 -0.0955 0">
+            <inertial pos="-0.00374 0.0223 -0.0327" quat="0.551623 -0.0200632 0.0847635 0.829533" mass="1.152" diaginertia="0.00594973 0.00584149 0.000878787"/>
+            <joint name="dog/RR_thigh_joint" pos="0 0 0" axis="0 1 0" range="-0.5236 4.5379" armature="0.01"/>
+            <geom class="dog/visual" material="dog/metal" mesh="dog/thigh_mirror_0"/>
+            <geom class="dog/visual" material="dog/gray" mesh="dog/thigh_mirror_1"/>
+            <geom name="dog/RR_thigh_collision" class="dog/collision" size="0.1065 0.01225 0.017" pos="0 0 -0.1065" quat="0.707107 0 0.707107 0" type="box" conaffinity="0" condim="1" priority="0"/>
+            <body name="dog/RR_calf" pos="0 0 -0.213">
+              <inertial pos="0.00629595 0.000622121 -0.141417" quat="0.703508 -0.00450087 0.00154099 0.710672" mass="0.241352" diaginertia="0.0014901 0.00146356 5.31397e-05"/>
+              <joint name="dog/RR_calf_joint" pos="0 0 0" axis="0 1 0" range="-2.7227 -0.83776" armature="0.02"/>
+              <geom class="dog/visual" material="dog/gray" mesh="dog/calf_mirror_0"/>
+              <geom class="dog/visual" material="dog/black" mesh="dog/calf_mirror_1"/>
+              <geom name="dog/RR_calf1_collision" class="dog/collision" size="0.013 0.06" pos="0.01 0 -0.06" quat="0.995004 0 -0.0998334 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+              <geom name="dog/RR_calf2_collision" class="dog/collision" size="0.011 0.0325" pos="0.02 0 -0.148" quat="0.999688 0 0.0249974 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+              <geom class="dog/visual" pos="0 0 -0.213" quat="1 0 0 0" material="dog/black" mesh="dog/foot"/>
+              <geom name="dog/RR_foot_collision" class="dog/collision" size="0.022" pos="0 0 -0.213" conaffinity="0" condim="3" friction="0.6" solimp="0.9 0.95 0.023"/>
+              <site name="dog/RR" pos="0 0 -0.213" size="0.022"/>
+            </body>
+          </body>
+        </body>
+      </body>
+    </frame>
+    <frame name="bird_mount">
+      <body name="bird/base_link" childclass="bird/x2">
+        <joint type="free"/>
+        <geom class="bird/visual" quat="0 0 0.707107 0.707107" mass="0" material="bird/phong3SG" mesh="bird/X2_lowpoly"/>
+        <geom class="bird/collision" size="0.06 0.027 0.02" pos="0.04 0 0.02" mass="0"/>
+        <geom class="bird/collision" size="0.06 0.027 0.02" pos="0.04 0 0.06" mass="0"/>
+        <geom class="bird/collision" size="0.05 0.027 0.02" pos="-0.07 0 0.065" mass="0"/>
+        <geom class="bird/collision" size="0.023 0.017 0.01" pos="-0.137 0.008 0.065" quat="0.707107 0 0 0.707107" mass="0"/>
+        <geom name="bird/rotor1" class="bird/rotor" pos="-0.14 -0.18 0.05" mass="0.25"/>
+        <geom name="bird/rotor2" class="bird/rotor" pos="-0.14 0.18 0.05" mass="0.25"/>
+        <geom name="bird/rotor3" class="bird/rotor" pos="0.14 0.18 0.08" mass="0.25"/>
+        <geom name="bird/rotor4" class="bird/rotor" pos="0.14 -0.18 0.08" mass="0.25"/>
+        <geom class="bird/visual" size="0.16 0.04 0.02" pos="0 0 0.02" type="ellipsoid" mass="0.325" material="bird/invisible"/>
+        <site name="bird/imu" pos="0 0 0.02"/>
+        <site name="bird/thrust1" pos="-0.14 -0.18 0.05"/>
+        <site name="bird/thrust2" pos="-0.14 0.18 0.05"/>
+        <site name="bird/thrust3" pos="0.14 0.18 0.08"/>
+        <site name="bird/thrust4" pos="0.14 -0.18 0.08"/>
+        <camera name="bird/track" pos="-1 0 0.5" quat="0.601501 0.371748 -0.371748 -0.601501" mode="trackcom"/>
+        <camera name="bird/gimbal_rgb" pos="0.14 0 -0.02" quat="0.674381 0.212628 -0.212628 -0.674381" fovy="65"/>
+        <camera name="bird/stereo_depth" pos="0.12 0 -0.03" quat="0.683012 0.183017 -0.183017 -0.683012" fovy="65"/>
+      </body>
+    </frame>
+  </worldbody>
+
+  <actuator>
+    <general name="dog/FL_hip_joint" joint="dog/FL_hip_joint" ctrllimited="true" ctrlrange="-23.5 23.5" forcelimited="true" forcerange="-23.5 23.5"/>
+    <general name="dog/FR_hip_joint" joint="dog/FR_hip_joint" ctrllimited="true" ctrlrange="-23.5 23.5" forcelimited="true" forcerange="-23.5 23.5"/>
+    <general name="dog/RL_hip_joint" joint="dog/RL_hip_joint" ctrllimited="true" ctrlrange="-23.5 23.5" forcelimited="true" forcerange="-23.5 23.5"/>
+    <general name="dog/RR_hip_joint" joint="dog/RR_hip_joint" ctrllimited="true" ctrlrange="-23.5 23.5" forcelimited="true" forcerange="-23.5 23.5"/>
+    <general name="dog/FL_thigh_joint" joint="dog/FL_thigh_joint" ctrllimited="true" ctrlrange="-23.5 23.5" forcelimited="true" forcerange="-23.5 23.5"/>
+    <general name="dog/FR_thigh_joint" joint="dog/FR_thigh_joint" ctrllimited="true" ctrlrange="-23.5 23.5" forcelimited="true" forcerange="-23.5 23.5"/>
+    <general name="dog/RL_thigh_joint" joint="dog/RL_thigh_joint" ctrllimited="true" ctrlrange="-23.5 23.5" forcelimited="true" forcerange="-23.5 23.5"/>
+    <general name="dog/RR_thigh_joint" joint="dog/RR_thigh_joint" ctrllimited="true" ctrlrange="-23.5 23.5" forcelimited="true" forcerange="-23.5 23.5"/>
+    <general name="dog/FL_calf_joint" joint="dog/FL_calf_joint" ctrllimited="true" ctrlrange="-45 45" forcelimited="true" forcerange="-45 45"/>
+    <general name="dog/FR_calf_joint" joint="dog/FR_calf_joint" ctrllimited="true" ctrlrange="-45 45" forcelimited="true" forcerange="-45 45"/>
+    <general name="dog/RL_calf_joint" joint="dog/RL_calf_joint" ctrllimited="true" ctrlrange="-45 45" forcelimited="true" forcerange="-45 45"/>
+    <general name="dog/RR_calf_joint" joint="dog/RR_calf_joint" ctrllimited="true" ctrlrange="-45 45" forcelimited="true" forcerange="-45 45"/>
+    <general name="bird/thrust1" class="bird/x2" site="bird/thrust1" gear="0 0 1 0 0 -0.0201"/>
+    <general name="bird/thrust2" class="bird/x2" site="bird/thrust2" gear="0 0 1 0 0 0.0201"/>
+    <general name="bird/thrust3" class="bird/x2" site="bird/thrust3" gear="0 0 1 0 0 -0.0201"/>
+    <general name="bird/thrust4" class="bird/x2" site="bird/thrust4" gear="0 0 1 0 0 0.0201"/>
+  </actuator>
+
+  <sensor>
+    <gyro site="dog/imu" name="dog/imu_ang_vel"/>
+    <velocimeter site="dog/imu" name="dog/imu_lin_vel"/>
+    <accelerometer site="dog/imu" name="dog/imu_lin_acc"/>
+    <subtreeangmom body="dog/base_link" name="dog/root_angmom"/>
+    <gyro site="bird/imu" name="bird/body_gyro"/>
+    <accelerometer site="bird/imu" name="bird/body_linacc"/>
+    <framequat objtype="site" objname="bird/imu" name="bird/body_quat"/>
+  </sensor>
+</mujoco>

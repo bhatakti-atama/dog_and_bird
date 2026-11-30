@@ -1,0 +1,18 @@
+# Goal: approach take-off pose, freeze fused height map, execute standing jump to landing target.
+geometry_msgs/PoseStamped takeoff_pose
+geometry_msgs/PoseStamped landing_target
+---
+# Result
+bool success
+float32 final_error_m
+string reason
+---
+# Feedback
+uint8 PHASE_WALKING_TO_TAKEOFF = 0
+uint8 PHASE_FREEZING_MAP = 1
+uint8 PHASE_JUMPING = 2
+uint8 PHASE_LANDED = 3
+uint8 PHASE_FAILED = 4
+
+uint8 phase
+float32 distance_to_takeoff_m

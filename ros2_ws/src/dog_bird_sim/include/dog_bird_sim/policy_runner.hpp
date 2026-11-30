@@ -1,0 +1,158 @@
+#pragma once
+
+#include <array>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <grid_map_msgs/msg/grid_map.hpp>
+#include <mujoco/mujoco.h>
+#include <onnxruntime_cxx_api.h>
+
+#include "dog_bird_sim/robot_config.hpp"
+
+namespace dog_bird_sim {
+
+enum class DogMode {
+  IDLE = 0,
+  WALK = 1,
+  JUMP_HOLD = 2,
+  JUMP_GO = 3,
+};
+
+struct WalkCmd {
+  double vx{0.0};
+  double vy{0.0};
+  double wz{0.0};
+};
+
+struct JumpTarget {
+  double x{0.0};
+  double y{0.0};
+  double z{0.0};
+  double yaw{0.0};
+  double hold_time_s{0.5};
+};
+
+/// In-process 50 Hz ONNX policy runner for both DogBird-GO2-Walk and DogBird-GO2-StandJump.
+/// Runs in lockstep with the 200 Hz MuJoCo physics loop using exact sim2sim.py DC-motor math.
+class PolicyRunner {
+ public:
+  PolicyRunner();
+
+  /// Bind to Go2 joints, actuators, sensors, and collision geoms in `model`.
+  void bind(
+      const mjModel* model,
+      const RobotConfig& cfg,
+      const std::string& prefix = "dog/");
+
+  /// Load ONNX policies (empty path skips loading that policy).
+  void load_policies(const std::string& walk_onnx, const std::string& jump_onnx);
+
+  /// Reset Dog pose to (x, y, z, yaw), default joint angles, IDLE mode.
+  void reset(const mjModel* model, mjData* data, double x, double y, double z, double yaw = 0.0);
+
+  /// Set walking velocity command (switches IDLE -> WALK if nonzero).
+  void set_walk_cmd(const WalkCmd& cmd);
+
+  /// Store a frozen GridMap (elevation + variance layers) for jump observations.
+  void set_frozen_map(const grid_map_msgs::msg::GridMap& map);
+
+  /// Trigger a standing jump (enters JUMP_HOLD with zeroed last_action, then JUMP_GO after hold_time_s).
+  void trigger_jump(const JumpTarget& target);
+
+  /// Return to IDLE / WALK mode.
+  void set_mode(DogMode mode);
+  DogMode mode() const { return mode_; }
+
+  /// Run one 50 Hz policy step: compute observation -> ONNX inference -> return 12 joint targets.
+  /// Call apply_dc_motors() on each of the 4 physics substeps (dt = 0.005 s), then mj_forward().
+  void compute_control_step(const mjModel* model, const mjData* data, bool use_raycast_fallback = false);
+
+  /// Compute DC-motor torques for current joint state and write into data->ctrl (call at 200 Hz).
+  void apply_dc_motors(const mjModel* model, mjData* data);
+
+  /// Check current contacts for trunk/knee failure contact against terrain body.
+  void check_contacts(const mjModel* model, const mjData* data);
+
+  bool had_failure_contact() const { return had_failure_contact_; }
+  void clear_failure_contact() { had_failure_contact_ = false; }
+
+  const std::vector<std::string>& joint_names() const { return joint_names_; }
+  const std::array<int, 12>& jnt_qpos_adr() const { return jnt_qpos_adr_; }
+  const std::array<int, 12>& jnt_dof_adr() const { return jnt_dof_adr_; }
+  int base_body_id() const { return base_body_id_; }
+  int root_qpos_adr() const { return root_qpos_adr_; }
+  int root_dof_adr() const { return root_dof_adr_; }
+  int imu_ang_vel_adr() const { return imu_ang_vel_adr_; }
+  int imu_lin_acc_adr() const { return imu_lin_acc_adr_; }
+  double stand_z() const { return stand_z_; }
+
+ private:
+  std::vector<float> build_walk_obs(const mjData* data) const;
+  std::vector<float> build_jump_obs(const mjModel* model, const mjData* data, bool use_raycast_fallback) const;
+  void sample_height_grid(
+      const mjModel* model,
+      const mjData* data,
+      bool use_raycast_fallback,
+      float* hgrid_out,
+      float* unc_out) const;
+  bool lookup_frozen_map(double wx, double wy, double& elev_out, double& var_out) const;
+
+  Ort::Env ort_env_;
+  std::unique_ptr<Ort::Session> walk_session_;
+  std::unique_ptr<Ort::Session> jump_session_;
+  std::string walk_in_name_, walk_out_name_;
+  std::string jump_in_name_, jump_out_name_;
+
+  int base_body_id_{-1};
+  int terrain_body_id_{-1};
+  int scan_site_id_{-1};
+  int root_qpos_adr_{-1};
+  int root_dof_adr_{-1};
+  int imu_ang_vel_adr_{-1};
+  int imu_lin_acc_adr_{-1};
+
+  std::vector<std::string> joint_names_;
+  std::array<int, 12> jnt_qpos_adr_{};
+  std::array<int, 12> jnt_dof_adr_{};
+  std::array<int, 12> act_ids_{};
+  std::array<int, 12> act_jnt_idx_{};
+  std::array<double, 12> kp_{};
+  std::array<double, 12> kd_{};
+  std::array<double, 12> effort_lim_{};
+  std::array<double, 12> vel_lim_{};
+  std::array<double, 12> sat_effort_{};
+  std::array<double, 12> default_jnt_pos_{};
+  std::array<double, 12> q_target_jnt_{};
+  std::array<double, 12> last_action_{};
+  double stand_z_{0.32};
+
+  std::vector<int> failure_geom_ids_;
+
+  // 11 (y) x 25 (x) = 275 scan grid matching stand_jump.py
+  std::vector<double> grid_x_;
+  std::vector<double> grid_y_;
+  double max_distance_{5.0};
+
+  DogMode mode_{DogMode::IDLE};
+  WalkCmd walk_cmd_{};
+  JumpTarget jump_target_{};
+  double walk_time_s_{0.0};
+  int jump_step_count_{0};
+  bool had_failure_contact_{false};
+
+  // Frozen GridMap cache (stored in plain vectors for fast lock-free sampling inside 50 Hz loop).
+  bool has_frozen_map_{false};
+  double map_res_{0.05};
+  double map_len_x_{0.0};
+  double map_len_y_{0.0};
+  double map_center_x_{0.0};
+  double map_center_y_{0.0};
+  int map_rows_{0};
+  int map_cols_{0};
+  std::vector<float> map_elev_;
+  std::vector<float> map_var_;
+};
+
+}  // namespace dog_bird_sim

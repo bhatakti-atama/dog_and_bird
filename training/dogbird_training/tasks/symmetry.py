@@ -98,3 +98,66 @@ def stand_jump_symmetry(
         actions_aug = torch.cat([actions, mirror_joints(actions)], dim=0)
 
     return obs_aug, actions_aug
+
+
+def mirror_walk_actor_obs(obs: torch.Tensor) -> torch.Tensor:
+    """Mirror a (..., 47) DogBird-GO2-Walk actor observation across the sagittal plane.
+
+    Layout: base_ang_vel[3], projected_gravity[3], twist_cmd[3], phase[2],
+            joint_pos[12], joint_vel[12], actions[12].
+    """
+    out = obs.clone()
+    out[..., 0] = -obs[..., 0]
+    out[..., 2] = -obs[..., 2]
+    out[..., 4] = -obs[..., 4]
+    # twist_cmd: [+vx, -vy, -wz]
+    out[..., 7] = -obs[..., 7]
+    out[..., 8] = -obs[..., 8]
+    # diagonal trot phase: half-cycle shift flips [sin, cos] -> [-sin, -cos]
+    out[..., 9:11] = -obs[..., 9:11]
+    out[..., 11:23] = mirror_joints(obs[..., 11:23])
+    out[..., 23:35] = mirror_joints(obs[..., 23:35])
+    out[..., 35:47] = mirror_joints(obs[..., 35:47])
+    return out
+
+
+def mirror_walk_critic_obs(obs: torch.Tensor) -> torch.Tensor:
+    """Mirror a (..., 74) DogBird-GO2-Walk critic observation across the sagittal plane."""
+    out = obs.clone()
+    # base_lin_vel: [+vx, -vy, +vz]
+    out[..., 1] = -obs[..., 1]
+    # indices 3:50 match actor obs 0:47
+    out[..., 3:50] = mirror_walk_actor_obs(obs[..., 3:50])
+    # foot_height (50:54), foot_air_time (54:58), foot_contact (58:62) — swap FR<->FL, RR<->RL
+    out[..., 50:54] = obs[..., 50:54][..., _FOOT_SWAP]
+    out[..., 54:58] = obs[..., 54:58][..., _FOOT_SWAP]
+    out[..., 58:62] = obs[..., 58:62][..., _FOOT_SWAP]
+    # foot_contact_forces (62:74): 4 feet x 3D [fx, fy, fz] -> swap L<->R and negate fy
+    if obs.shape[-1] == 74:
+        f = obs[..., 62:74].reshape(*obs.shape[:-1], 4, 3)[..., _FOOT_SWAP, :].clone()
+        f[..., 1] = -f[..., 1]
+        out[..., 62:74] = f.reshape(*obs.shape[:-1], 12)
+    return out
+
+
+def walk_symmetry(
+    env,
+    obs=None,
+    actions: torch.Tensor | None = None,
+):
+    """RSL-RL Symmetry data_augmentation_func for DogBird-GO2-Walk-Sym."""
+    del env
+    obs_aug = None
+    if obs is not None:
+        mirrored = obs.clone()
+        if "actor" in mirrored.keys():
+            mirrored["actor"] = mirror_walk_actor_obs(obs["actor"])
+        if "critic" in mirrored.keys():
+            mirrored["critic"] = mirror_walk_critic_obs(obs["critic"])
+        obs_aug = torch.cat([obs, mirrored], dim=0)
+
+    actions_aug = None
+    if actions is not None:
+        actions_aug = torch.cat([actions, mirror_joints(actions)], dim=0)
+
+    return obs_aug, actions_aug

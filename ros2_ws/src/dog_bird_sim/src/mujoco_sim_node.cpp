@@ -1,0 +1,333 @@
+#include "dog_bird_sim/mujoco_sim_node.hpp"
+
+#include <chrono>
+#include <cmath>
+#include <stdexcept>
+
+#include <rclcpp_components/register_node_macro.hpp>
+
+namespace dog_bird_sim {
+
+namespace {
+constexpr int kDecimation = 4;  // 200 Hz physics / 50 Hz policy
+constexpr double kPhysicsDt = 0.005;
+
+double yaw_from_quat_msg(const geometry_msgs::msg::Quaternion& q) {
+  return std::atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z));
+}
+
+std::string mode_to_string(DogMode m) {
+  switch (m) {
+    case DogMode::IDLE: return "IDLE";
+    case DogMode::WALK: return "WALK";
+    case DogMode::JUMP_HOLD: return "JUMP_HOLD";
+    case DogMode::JUMP_GO: return "JUMP_GO";
+  }
+  return "IDLE";
+}
+}  // namespace
+
+MujocoSimNode::MujocoSimNode(const rclcpp::NodeOptions& options)
+    : Node("mujoco_sim", options) {
+  scene_xml_ = declare_parameter<std::string>("scene_xml", "");
+  robot_config_yaml_ = declare_parameter<std::string>("robot_config_yaml", "");
+  walk_onnx_ = declare_parameter<std::string>("walk_onnx", "");
+  jump_onnx_ = declare_parameter<std::string>("jump_onnx", "");
+  dog_init_x_ = declare_parameter<double>("dog_init_x", 2.0);
+  dog_init_y_ = declare_parameter<double>("dog_init_y", 2.0);
+  dog_init_z_ = declare_parameter<double>("dog_init_z", 0.32);
+  bird_init_x_ = declare_parameter<double>("bird_init_x", 2.5);
+  bird_init_y_ = declare_parameter<double>("bird_init_y", 1.2);
+  bird_init_z_ = declare_parameter<double>("bird_init_z", 1.8);
+  real_time_factor_ = declare_parameter<double>("real_time_factor", 1.0);
+  enable_rendering_ = declare_parameter<bool>("enable_rendering", true);
+  render_hz_ = declare_parameter<double>("render_hz", 15.0);
+
+  if (scene_xml_.empty() || robot_config_yaml_.empty()) {
+    throw std::runtime_error("MujocoSimNode requires scene_xml and robot_config_yaml parameters");
+  }
+
+  robot_cfg_ = load_robot_config(robot_config_yaml_);
+
+  char err[1024] = {0};
+  model_ = mj_loadXML(scene_xml_.c_str(), nullptr, err, sizeof(err));
+  if (!model_) {
+    throw std::runtime_error("mj_loadXML failed: " + std::string(err));
+  }
+  model_->opt.timestep = kPhysicsDt;
+  model_->opt.iterations = 10;
+  model_->opt.ls_iterations = 20;
+  model_->opt.ccd_iterations = 50;
+  model_->opt.impratio = 1.0;
+  data_ = mj_makeData(model_);
+
+  policy_runner_.bind(model_, robot_cfg_, "dog/");
+  policy_runner_.load_policies(walk_onnx_, jump_onnx_);
+  bird_ctrl_.bind(model_, "bird/");
+  reset_scene();
+
+  // Publishers
+  clock_pub_ = create_publisher<rosgraph_msgs::msg::Clock>("/clock", rclcpp::QoS(10));
+  joint_pub_ = create_publisher<sensor_msgs::msg::JointState>("/dog/joint_states", 10);
+  imu_pub_ = create_publisher<sensor_msgs::msg::Imu>("/dog/imu", 10);
+  jump_state_pub_ = create_publisher<std_msgs::msg::String>("/dog/jump_state", 10);
+  bird_odom_pub_ = create_publisher<nav_msgs::msg::Odometry>("/bird/odom", 10);
+  gt_dog_odom_pub_ = create_publisher<nav_msgs::msg::Odometry>("/ground_truth/dog/odom", 10);
+  gt_bird_odom_pub_ = create_publisher<nav_msgs::msg::Odometry>("/ground_truth/bird/odom", 10);
+  gt_failure_pub_ = create_publisher<std_msgs::msg::Bool>("/ground_truth/failure_contact", 10);
+
+  auto sensor_qos = rclcpp::SensorDataQoS();
+  bird_rgb_pub_ = create_publisher<sensor_msgs::msg::Image>("/bird/camera/image_raw", sensor_qos);
+  bird_rgb_info_pub_ = create_publisher<sensor_msgs::msg::CameraInfo>("/bird/camera/camera_info", sensor_qos);
+  bird_depth_pub_ = create_publisher<sensor_msgs::msg::Image>("/bird/camera/depth/image_raw", sensor_qos);
+  bird_depth_info_pub_ = create_publisher<sensor_msgs::msg::CameraInfo>("/bird/camera/depth/camera_info", sensor_qos);
+  dog_rgb_pub_ = create_publisher<sensor_msgs::msg::Image>("/dog/camera/image_raw", sensor_qos);
+  dog_rgb_info_pub_ = create_publisher<sensor_msgs::msg::CameraInfo>("/dog/camera/camera_info", sensor_qos);
+  dog_depth_pub_ = create_publisher<sensor_msgs::msg::Image>("/dog/camera/depth/image_raw", sensor_qos);
+  dog_depth_info_pub_ = create_publisher<sensor_msgs::msg::CameraInfo>("/dog/camera/depth/camera_info", sensor_qos);
+
+  // Subscribers
+  dog_cmd_vel_sub_ = create_subscription<geometry_msgs::msg::Twist>(
+      "/dog/cmd_vel", 10, [this](const geometry_msgs::msg::Twist::SharedPtr msg) {
+        std::lock_guard<std::mutex> lock(cmd_mutex_);
+        policy_runner_.set_walk_cmd({msg->linear.x, msg->linear.y, msg->angular.z});
+      });
+
+  dog_jump_map_sub_ = create_subscription<grid_map_msgs::msg::GridMap>(
+      "/dog/jump_map", 10, [this](const grid_map_msgs::msg::GridMap::SharedPtr msg) {
+        std::lock_guard<std::mutex> lock(cmd_mutex_);
+        policy_runner_.set_frozen_map(*msg);
+      });
+
+  dog_jump_cmd_sub_ = create_subscription<geometry_msgs::msg::PoseStamped>(
+      "/dog/jump_cmd", 10, [this](const geometry_msgs::msg::PoseStamped::SharedPtr msg) {
+        std::lock_guard<std::mutex> lock(cmd_mutex_);
+        JumpTarget t;
+        t.x = msg->pose.position.x;
+        t.y = msg->pose.position.y;
+        t.z = msg->pose.position.z;
+        t.yaw = yaw_from_quat_msg(msg->pose.orientation);
+        t.hold_time_s = 0.8;
+        policy_runner_.trigger_jump(t);
+      });
+
+  bird_cmd_vel_sub_ = create_subscription<geometry_msgs::msg::Twist>(
+      "/bird/cmd_vel", 10, [this](const geometry_msgs::msg::Twist::SharedPtr msg) {
+        std::lock_guard<std::mutex> lock(cmd_mutex_);
+        bird_cmd_ = {msg->linear.x, msg->linear.y, msg->linear.z, msg->angular.z};
+      });
+
+  reset_srv_ = create_service<std_srvs::srv::Trigger>(
+      "/sim/reset",
+      [this](const std_srvs::srv::Trigger::Request::SharedPtr,
+             std_srvs::srv::Trigger::Response::SharedPtr res) {
+        {
+          std::lock_guard<std::mutex> lock(cmd_mutex_);
+          reset_requested_ = true;
+        }
+        res->success = true;
+        res->message = "Simulation reset scheduled";
+      });
+
+  if (enable_rendering_) {
+    CameraPublishCallbacks cbs;
+    cbs.bird_rgb = [this](auto img, auto info) {
+      bird_rgb_pub_->publish(std::move(img));
+      bird_rgb_info_pub_->publish(std::move(info));
+    };
+    cbs.bird_depth = [this](auto img, auto info) {
+      bird_depth_pub_->publish(std::move(img));
+      bird_depth_info_pub_->publish(std::move(info));
+    };
+    cbs.dog_rgb = [this](auto img, auto info) {
+      dog_rgb_pub_->publish(std::move(img));
+      dog_rgb_info_pub_->publish(std::move(info));
+    };
+    cbs.dog_depth = [this](auto img, auto info) {
+      dog_depth_pub_->publish(std::move(img));
+      dog_depth_info_pub_->publish(std::move(info));
+    };
+    renderer_ = std::make_unique<EglRenderer>(model_, render_hz_, std::move(cbs));
+    renderer_->try_update_state(data_);
+    renderer_->start();
+  }
+
+  running_.store(true);
+  physics_thread_ = std::thread(&MujocoSimNode::physics_loop, this);
+  RCLCPP_INFO(get_logger(), "MujocoSimNode started (dt=%.4fs, 50 Hz lockstep ONNX runner, rendering=%s)",
+              kPhysicsDt, enable_rendering_ ? "EGL" : "off");
+}
+
+MujocoSimNode::~MujocoSimNode() {
+  running_.store(false);
+  if (physics_thread_.joinable()) physics_thread_.join();
+  if (renderer_) renderer_->stop();
+  if (data_) mj_deleteData(data_);
+  if (model_) mj_deleteModel(model_);
+}
+
+void MujocoSimNode::reset_scene() {
+  mj_resetData(model_, data_);
+  data_->time = 0.0;
+  policy_runner_.reset(model_, data_, dog_init_x_, dog_init_y_, dog_init_z_, 0.0);
+  bird_ctrl_.reset(model_, data_, bird_init_x_, bird_init_y_, bird_init_z_, 0.0);
+  bird_cmd_ = {};
+  mj_forward(model_, data_);
+}
+
+void MujocoSimNode::physics_loop() {
+  using clock = std::chrono::steady_clock;
+  const auto step_period = std::chrono::duration<double>(
+      (real_time_factor_ > 0.0) ? (kPhysicsDt * kDecimation / real_time_factor_) : 0.0);
+
+  while (running_.load() && rclcpp::ok()) {
+    const auto t0 = clock::now();
+
+    BirdVelCmd local_bird_cmd;
+    {
+      std::lock_guard<std::mutex> lock(cmd_mutex_);
+      if (reset_requested_) {
+        reset_scene();
+        reset_requested_ = false;
+      }
+      local_bird_cmd = bird_cmd_;
+      policy_runner_.compute_control_step(model_, data_, false);
+    }
+
+    for (int sub = 0; sub < kDecimation; ++sub) {
+      policy_runner_.apply_dc_motors(model_, data_);
+      bird_ctrl_.step(model_, data_, local_bird_cmd, kPhysicsDt);
+      mj_step(model_, data_);
+      {
+        std::lock_guard<std::mutex> lock(cmd_mutex_);
+        policy_runner_.check_contacts(model_, data_);
+      }
+    }
+    // Critical for Warp parity (Plan 2 lesson): refresh velocity sensors after decimation loop.
+    mj_forward(model_, data_);
+    if (renderer_) {
+      renderer_->try_update_state(data_);
+    }
+
+    publish_state();
+
+    if (real_time_factor_ > 0.0) {
+      const auto elapsed = clock::now() - t0;
+      if (elapsed < step_period) {
+        std::this_thread::sleep_for(step_period - elapsed);
+      }
+    }
+  }
+}
+
+void MujocoSimNode::publish_state() {
+  const double sim_t = data_->time;
+  const int32_t sec = static_cast<int32_t>(std::floor(sim_t));
+  const uint32_t nsec = static_cast<uint32_t>((sim_t - sec) * 1e9);
+
+  builtin_interfaces::msg::Time stamp;
+  stamp.sec = sec;
+  stamp.nanosec = nsec;
+
+  // /clock
+  rosgraph_msgs::msg::Clock clk;
+  clk.clock = stamp;
+  clock_pub_->publish(clk);
+
+  // /dog/joint_states
+  sensor_msgs::msg::JointState js;
+  js.header.stamp = stamp;
+  js.name = policy_runner_.joint_names();
+  js.position.resize(12);
+  js.velocity.resize(12);
+  for (int i = 0; i < 12; ++i) {
+    js.position[i] = data_->qpos[policy_runner_.jnt_qpos_adr()[i]];
+    js.velocity[i] = data_->qvel[policy_runner_.jnt_dof_adr()[i]];
+  }
+  joint_pub_->publish(js);
+
+  // /dog/imu
+  sensor_msgs::msg::Imu imu;
+  imu.header.stamp = stamp;
+  imu.header.frame_id = "dog/base_link";
+  const int rq = policy_runner_.root_qpos_adr();
+  imu.orientation.w = data_->qpos[rq + 3];
+  imu.orientation.x = data_->qpos[rq + 4];
+  imu.orientation.y = data_->qpos[rq + 5];
+  imu.orientation.z = data_->qpos[rq + 6];
+  const int gadr = policy_runner_.imu_ang_vel_adr();
+  imu.angular_velocity.x = data_->sensordata[gadr + 0];
+  imu.angular_velocity.y = data_->sensordata[gadr + 1];
+  imu.angular_velocity.z = data_->sensordata[gadr + 2];
+  if (policy_runner_.imu_lin_acc_adr() >= 0) {
+    const int aadr = policy_runner_.imu_lin_acc_adr();
+    imu.linear_acceleration.x = data_->sensordata[aadr + 0];
+    imu.linear_acceleration.y = data_->sensordata[aadr + 1];
+    imu.linear_acceleration.z = data_->sensordata[aadr + 2];
+  }
+  imu_pub_->publish(imu);
+
+  DogMode mode_snap;
+  bool failure_snap;
+  {
+    std::lock_guard<std::mutex> lock(cmd_mutex_);
+    mode_snap = policy_runner_.mode();
+    failure_snap = policy_runner_.had_failure_contact();
+  }
+
+  // /dog/jump_state
+  std_msgs::msg::String st;
+  st.data = mode_to_string(mode_snap);
+  jump_state_pub_->publish(st);
+
+  // /ground_truth/dog/odom
+  nav_msgs::msg::Odometry gt_dog;
+  gt_dog.header.stamp = stamp;
+  gt_dog.header.frame_id = "map";
+  gt_dog.child_frame_id = "dog/base_link";
+  gt_dog.pose.pose.position.x = data_->qpos[rq + 0];
+  gt_dog.pose.pose.position.y = data_->qpos[rq + 1];
+  gt_dog.pose.pose.position.z = data_->qpos[rq + 2];
+  gt_dog.pose.pose.orientation = imu.orientation;
+  const int rv = policy_runner_.root_dof_adr();
+  gt_dog.twist.twist.linear.x = data_->qvel[rv + 0];
+  gt_dog.twist.twist.linear.y = data_->qvel[rv + 1];
+  gt_dog.twist.twist.linear.z = data_->qvel[rv + 2];
+  gt_dog.twist.twist.angular.x = data_->qvel[rv + 3];
+  gt_dog.twist.twist.angular.y = data_->qvel[rv + 4];
+  gt_dog.twist.twist.angular.z = data_->qvel[rv + 5];
+  gt_dog_odom_pub_->publish(gt_dog);
+
+  // /bird/odom (GT + VIO drift) and /ground_truth/bird/odom
+  auto fill_bird = [&](const BirdPose& bp) {
+    nav_msgs::msg::Odometry odom;
+    odom.header.stamp = stamp;
+    odom.header.frame_id = "map";
+    odom.child_frame_id = "bird/base_link";
+    odom.pose.pose.position.x = bp.pos[0];
+    odom.pose.pose.position.y = bp.pos[1];
+    odom.pose.pose.position.z = bp.pos[2];
+    odom.pose.pose.orientation.w = bp.quat[0];
+    odom.pose.pose.orientation.x = bp.quat[1];
+    odom.pose.pose.orientation.y = bp.quat[2];
+    odom.pose.pose.orientation.z = bp.quat[3];
+    odom.twist.twist.linear.x = bp.lin_vel[0];
+    odom.twist.twist.linear.y = bp.lin_vel[1];
+    odom.twist.twist.linear.z = bp.lin_vel[2];
+    odom.twist.twist.angular.x = bp.ang_vel[0];
+    odom.twist.twist.angular.y = bp.ang_vel[1];
+    odom.twist.twist.angular.z = bp.ang_vel[2];
+    return odom;
+  };
+  bird_odom_pub_->publish(fill_bird(bird_ctrl_.noisy_odom_pose(data_)));
+  gt_bird_odom_pub_->publish(fill_bird(bird_ctrl_.ground_truth_pose(data_)));
+
+  // /ground_truth/failure_contact
+  std_msgs::msg::Bool fc;
+  fc.data = failure_snap;
+  gt_failure_pub_->publish(fc);
+}
+
+}  // namespace dog_bird_sim
+
+RCLCPP_COMPONENTS_REGISTER_NODE(dog_bird_sim::MujocoSimNode)

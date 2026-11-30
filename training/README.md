@@ -269,6 +269,18 @@ stage warm-starting the next (same network inputs and outputs throughout). See P
 
 \* Flagged >10 pp CPU–Warp difference (all 5 are in the transition/failure zone, none in the ≥90% envelope). **Headline result:** **0.70 m** max passing gap (at 0.05 m drop) and **0.60 m at 100%** across all four drops — exceeding Plan 2's ≥0.50 m keep-Go2 threshold.
 
+## Walking policy baseline & `DogBird-GO2-Walk` (Plan 3, Task 1)
+
+Tested `parkour_mjlab` PIE first against the Plan 3 Task 1 gate (walk 1.5 m to a commanded take-off pose within ≤ 0.10 m and hold still at < 0.05 m/s on ≥ 9/10 trials):
+
+| Policy | 10-trial gate | Mean pos error | Mean 2 s hold speed | 6-scenario nav suite | Step time (p50 / p95) |
+| --- | --- | --- | --- | --- | --- |
+| `parkour_mjlab` PIE | **2/10 FAIL** | 0.101 m | 0.002 m/s | **0/6** (no `vy`, no reverse, low-speed stall) | 0.44 / 0.93 ms |
+| **`DogBird-GO2-Walk` (`walk_v1`)** | **10/10 PASS** | **0.062 m** | **0.025 m/s** | **6/6 PASS** (straight, offset, 90° turn, sidestep, backup, L-detour) | **0.15 / 0.17 ms** |
+
+- `walk_v1` trained in **27m 11s** (4096 envs × 3000 iters, `rel_standing_envs=0.15`, real DC-motor limits from `go2_entity_cfg()`). ONNX: `$DOGBIRD_DATA/logs/rsl_rl/go2_walk/walk_v1/2026-11-30_00-51-48_seg0/policy.onnx`. Media: [docs/media/2026-11-30_plan-3-walk-v1/](../docs/media/2026-11-30_plan-3-walk-v1/README.md).
+- Rough-terrain spot check (`eval/walk_vs_pie_rough.py`): `walk_v1` (flat-trained) crosses 4 cm rubble (`5.14 s`) and never falls on 8 cm rubble/steps, while PIE crosses 8 cm rubble/steps faster (`3.1 s`). Train a rough-terrain walker in Plan 5 alongside rough-landing jumps.
+
 ## Open items for later plans
 
 - **Edge-strike parity (before Plan 3 relies on parity):** the final review probed the base

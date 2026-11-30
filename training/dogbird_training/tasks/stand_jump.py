@@ -42,6 +42,8 @@ from dogbird_training.tasks import jump_mdp
 from dogbird_training.terrains import FlatJumpTerrainCfg, GapDropTerrainCfg
 
 TASK_ID = "DogBird-GO2-StandJump"
+FULL_GRID_TASK_ID = "DogBird-GO2-StandJump-FullGrid"
+ROUGH_TASK_ID = "DogBird-GO2-StandJump-Rough"
 SOFT_TASK_ID = "DogBird-GO2-StandJump-Soft"
 VERTICAL_TASK_ID = "DogBird-GO2-JumpVertical"
 DISTANCE_TASK_ID = "DogBird-GO2-JumpDistance"
@@ -72,15 +74,15 @@ def stand_jump_entity_cfg():
 
 
 def stand_jump_terrain(**overrides) -> GapDropTerrainCfg:
-    return replace(
-        GapDropTerrainCfg(),
+    params = dict(
         gap_width_range=(0.10, 1.00),
         drop_range=(0.05, 0.40),
         roughness_range=(0.0, 0.0),
         drop_mode="random",
         random_drop_max_by_difficulty=(0.10, 0.40),
-        **overrides,
     )
+    params.update(overrides)
+    return replace(GapDropTerrainCfg(), **params)
 
 
 def _terrain_generator(stage: str) -> TerrainGeneratorCfg:
@@ -105,6 +107,35 @@ def _terrain_generator(stage: str) -> TerrainGeneratorCfg:
 
 def stand_jump_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     return _jump_env_cfg("gap", play, strict_contact=True)
+
+
+def stand_jump_full_grid_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+    """Full gap x drop grid (no drop cap on short gaps) to cover Plan 2's OOD short-gap/deep-drop cells."""
+    cfg = _jump_env_cfg("gap", play, strict_contact=True)
+    assert cfg.scene.terrain is not None and cfg.scene.terrain.terrain_generator is not None
+    cfg.scene.terrain.terrain_generator.sub_terrains = {
+        f"gap_drop_{i}": stand_jump_terrain(random_drop_max_by_difficulty=None)
+        for i in range(TERRAIN_COLUMNS)
+    }
+    return cfg
+
+
+def stand_jump_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+    """Plan 5 head-start: full gap x drop grid onto 20 cm uneven rubble landings (up to 8 cm roughness)."""
+    cfg = _jump_env_cfg("gap", play, strict_contact=True)
+    assert cfg.scene.terrain is not None and cfg.scene.terrain.terrain_generator is not None
+    rough_cols = 4
+    cfg.scene.terrain.terrain_generator.num_cols = rough_cols
+    cfg.scene.terrain.terrain_generator.sub_terrains = {
+        f"gap_drop_{i}": stand_jump_terrain(
+            random_drop_max_by_difficulty=None,
+            roughness_range=(0.0, 0.08),
+        )
+        for i in range(rough_cols)
+    }
+    cfg.sim.njmax = 600
+    cfg.sim.nconmax = 32
+    return cfg
 
 
 def stand_jump_soft_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
@@ -322,6 +353,8 @@ def stand_jump_rl_cfg(experiment_name: str = "go2_stand_jump"):
 
 for _task_id, _make, _exp in (
     (TASK_ID, stand_jump_env_cfg, "go2_stand_jump"),
+    (FULL_GRID_TASK_ID, stand_jump_full_grid_env_cfg, "go2_stand_jump"),
+    (ROUGH_TASK_ID, stand_jump_rough_env_cfg, "go2_stand_jump_rough"),
     (SOFT_TASK_ID, stand_jump_soft_env_cfg, "go2_stand_jump"),
     (DISTANCE_TASK_ID, jump_distance_env_cfg, "go2_jump_distance"),
     (VERTICAL_TASK_ID, jump_vertical_env_cfg, "go2_jump_vertical"),

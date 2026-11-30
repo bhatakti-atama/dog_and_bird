@@ -44,12 +44,15 @@ uv run pytest tests/test_terrains.py::test_same_seed_same_terrain -v   # single 
   - PIE baseline: at most a 0.30 m gap, at a 0.40 m drop. Plan 2 must score with the same `is_failure_contact_geom` rule.
   - Open items are listed in `training/README.md`.
   - **Read [docs/lessons/2026-11-27-plan-1-training-foundations.md](docs/lessons/2026-11-27-plan-1-training-foundations.md) before authoring Plan 2+.**
-- **Plan 2 is done** ([plan](docs/plans/2026-11-28-plan-2-jump-experiment.md), [lessons](docs/lessons/2026-11-29-plan-2-jump-experiment.md)), on branch `plan-2/jump-experiment-antigravity`.
+- **Plan 2 is done** ([plan](docs/plans/2026-11-28-plan-2-jump-experiment.md), [lessons](docs/lessons/2026-11-29-plan-2-jump-experiment.md)), merged into `main`.
   - **Measured CPU MuJoCo ONNX jump envelope** (`config/jump_envelope.yaml`, strict 0-N zero trunk/knee contact, ≥90%, 50 trials/cell): **0.70 m** at 0.05 m drop (94%), and **0.60 m at 100%** across all four drops (`0.05, 0.15, 0.25, 0.40 m`) — vs PIE baseline's 0.30 m max (run-up).
   - **Physics parity:** CPU ONNX runner (`sim2sim.py`) matches Warp within **< 2 cm** on a live jump (`test_cpu_obs_and_trajectory_match_warp` PASSED), and 35/40 sweep cells agree within ≤10 pp.
   - **Hardware:** `nconmax=24`, `njmax=300`, `ccd_iterations=50` fits **4096 envs** on the RTX 3080 (~90–160k steps/s, 0 crashes).
-  - **Recommendation:** keep Go2 EDU and the scene as designed (exceeds ≥0.50 m threshold); ready for Plan 3 after user confirmation.
-- **Plans 3–7** are authored one at a time (use the `author-plan` skill) from the design specs, prior lessons, and measured `training/README.md` values.
+- **Plan 3 is done** ([plan](docs/plans/2026-11-30-plan-3-sim-ros-bird.md), [lessons](docs/lessons/2026-11-30-plan-3-sim-ros-bird.md)), merged into `main`.
+  - **Walking policy:** PIE failed the Plan 3 Task 1 gate (`2/10` waypoint, `0/6` omnidirectional suite). Trained `DogBird-GO2-Walk` (`walk_v1`) with real DC-motor limits: **10/10** waypoint gate (`0.062 m` err, `0.025 m/s` hold) and **6/6** nav suite (`0.15 ms/step`).
+  - **ROS 2 workspace (`ros2_ws/`):** `dog_bird_interfaces`, `dog_bird_sim` (C++ MuJoCo 3.11.0 + ONNX Runtime 1.22.0 + dedicated 15 Hz EGL camera renderer + 200 Hz Bird PID), `dog_bird_planner` (`dog_commander`, `bird_flight`), `dog_bird_bringup` (`oracle_dog_pose`, `oracle_map`, `gt_quarantine_guard`, `stage1_sim.launch.py`, `stage1.rviz`).
+  - **Stage 1 E2E ORACLE verification:** **PASS** — Dog walked 1.5 m to take-off, froze oracle map, cleared 0.50 m / 0.15 m gap with **0 trunk/knee contact** (`0.088 m` target err, 2 s hold), Bird tracked at `0.113 m` buddy err (`z = 1.50 m`), `1.02×` RTF with all 4 EGL cameras live (`14.8 Hz`), `0` quarantine violations.
+- **Plans 4–7** are authored one at a time (use the `author-plan` skill) from the design specs, prior lessons, and measured baselines.
 - **After Plan 2:** decide from its measured jump envelope whether Go2 is enough, whether to shrink the scene, or whether to evaluate As2 — before starting Stage 1.
 - **Renting cloud GPUs** for training is deferred (user decides later); assume the local RTX 3080.
 - **Installed but unused:** Gazebo Harmonic (`gz-harmonic`). `ros-jazzy-ros-gz` is not installed and not needed.

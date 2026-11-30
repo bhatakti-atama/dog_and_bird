@@ -1,0 +1,50 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Enabled: true
+      Name: Grid
+      Plane Cell Count: 20
+      Reference Frame: map
+    - Class: rviz_default_plugins/TF
+      Enabled: true
+      Name: TF
+      Show Names: true
+    - Class: grid_map_rviz_plugin/GridMap
+      Enabled: true
+      Name: OracleFusedMap
+      Topic:
+        Value: /fused_map
+      Height Layer: elevation
+      Color Layer: elevation
+      Autocompute Intensity Bounds: true
+    - Class: rviz_default_plugins/Image
+      Enabled: true
+      Name: BirdRGB
+      Topic:
+        Value: /bird/camera/image_raw
+    - Class: rviz_default_plugins/Image
+      Enabled: true
+      Name: DogRGB
+      Topic:
+        Value: /dog/camera/image_raw
+    - Class: rviz_default_plugins/Image
+      Enabled: true
+      Name: BirdDepth
+      Topic:
+        Value: /bird/camera/depth/image_raw
+  Global Options:
+    Fixed Frame: map
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 7.0
+      Focal Point:
+        X: 3.8
+        Y: 2.0
+        Z: 0.2
+      Pitch: 0.55
+      Yaw: 1.9

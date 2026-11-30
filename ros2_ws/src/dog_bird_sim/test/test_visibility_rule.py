@@ -63,3 +63,31 @@ def test_dog_sees_near_edge_and_not_landing(tmp_path):
     assert rep_flat.near_edge_lidar_hits >= 20
     assert rep_flat.landing_lidar_hits > 0 or rep_flat.landing_depth_hits > 0
     assert rep_flat.bird_landing_hits >= 50
+
+
+def test_stage3_rough_scene_passes_visibility_rule(tmp_path):
+    from build_stage2_scene import check_scene_visibility
+    from build_stage3_scene import build_stage3_scene
+
+    # 1. Occluded rough scene passes strict blind-landing visibility rule (0 Dog L1 & D435i landing hits).
+    occ_rough = build_stage3_scene(
+        out_path=tmp_path / "stage3_occluded_rough.xml",
+        gap_width=0.50,
+        drop=0.40,
+        roughness=0.06,
+        occluder_lip_z_top=0.12,
+        seed=3,
+        require_blind_landing=True,
+    )
+    rep_occ = check_scene_visibility(occ_rough, landing_x_range=(4.56, 5.30), landing_z=-0.40, landing_z_tol=0.10)
+    assert rep_occ.near_edge_lidar_hits >= 20
+    assert rep_occ.landing_lidar_hits == 0
+    assert rep_occ.landing_depth_hits == 0
+    assert rep_occ.bird_landing_hits >= 50
+
+    # 2. Live Stage 3 rough demo scene exists, has uneven 20 cm rubble boxes, and Bird sees the landing.
+    stage3_xml = Path(__file__).resolve().parents[1] / "scenes" / "stage3_rough_gap_050.xml"
+    assert stage3_xml.is_file(), f"Missing Stage 3 rough scene {stage3_xml}"
+    rep = check_scene_visibility(stage3_xml, landing_x_range=(4.56, 5.30), landing_z=-0.25, landing_z_tol=0.08)
+    assert rep.near_edge_lidar_hits >= 20
+    assert rep.bird_landing_hits >= 50

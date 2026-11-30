@@ -54,8 +54,9 @@ def check_map_readiness(
     landing_xy: tuple[float, float],
     min_coverage: float = 0.80,
     max_mean_var: float = 0.025,
+    jump_yaw: float | None = None,
 ) -> tuple[bool, dict[str, float]]:
-    """Verify both near-edge and landing ROIs have sufficient valid coverage and low variance."""
+    """Verify both near-edge and landing ROIs (oriented along jump heading) have coverage and low variance."""
     stats = {"near_cov": 0.0, "near_var": float("inf"), "land_cov": 0.0, "land_var": float("inf")}
     if "elevation" not in grid_map.layers:
         return False, stats
@@ -83,15 +84,25 @@ def check_map_readiness(
     lx = float(grid_map.info.length_x)
     ly = float(grid_map.info.length_y)
 
-    def _eval_roi(x_min: float, x_max: float, y_min: float, y_max: float) -> tuple[float, float]:
+    if jump_yaw is None:
+        dx = landing_xy[0] - takeoff_xy[0]
+        dy = landing_xy[1] - takeoff_xy[1]
+        jump_yaw = math.atan2(dy, dx) if math.hypot(dx, dy) > 1e-6 else 0.0
+    cos_y, sin_y = math.cos(jump_yaw), math.sin(jump_yaw)
+
+    def _eval_roi(
+        origin_xy: tuple[float, float], u_min: float, u_max: float, v_min: float, v_max: float
+    ) -> tuple[float, float]:
         total = 0
         valid = 0
         var_sum = 0.0
-        wx = x_min
-        while wx <= x_max + 1e-6:
-            wy = y_min
-            while wy <= y_max + 1e-6:
+        u = u_min
+        while u <= u_max + 1e-6:
+            v = v_min
+            while v <= v_max + 1e-6:
                 total += 1
+                wx = origin_xy[0] + cos_y * u - sin_y * v
+                wy = origin_xy[1] + sin_y * u + cos_y * v
                 r = int(math.floor(((cx + 0.5 * lx) - wx) / res))
                 c = int(math.floor(((cy + 0.5 * ly) - wy) / res))
                 if 0 <= r < rows and 0 <= c < cols:
@@ -100,25 +111,21 @@ def check_map_readiness(
                     if math.isfinite(e):
                         if var_data is not None:
                             if not math.isfinite(var_data[idx]):
-                                wy += res
+                                v += res
                                 continue
-                            v = max(0.0, float(var_data[idx]))
+                            var_v = max(0.0, float(var_data[idx]))
                         else:
-                            v = 0.0
+                            var_v = 0.0
                         valid += 1
-                        var_sum += v
-                wy += res
-            wx += res
+                        var_sum += var_v
+                v += res
+            u += res
         cov = (valid / total) if total > 0 else 0.0
         mean_v = (var_sum / valid) if valid > 0 else float("inf")
         return cov, mean_v
 
-    near_cov, near_var = _eval_roi(
-        takeoff_xy[0] - 0.20, takeoff_xy[0] + 0.28, takeoff_xy[1] - 0.35, takeoff_xy[1] + 0.35
-    )
-    land_cov, land_var = _eval_roi(
-        landing_xy[0] - 0.35, landing_xy[0] + 0.35, landing_xy[1] - 0.35, landing_xy[1] + 0.35
-    )
+    near_cov, near_var = _eval_roi(takeoff_xy, -0.20, 0.28, -0.35, 0.35)
+    land_cov, land_var = _eval_roi(landing_xy, -0.35, 0.35, -0.35, 0.35)
     stats = {"near_cov": near_cov, "near_var": near_var, "land_cov": land_cov, "land_var": land_var}
     ready = (
         near_cov >= min_coverage

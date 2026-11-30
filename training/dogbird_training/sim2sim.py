@@ -7,9 +7,11 @@ so CPU evaluation matches MuJoCo Warp training.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import math
 import os
 from pathlib import Path
+from typing import Callable
 
 import mujoco
 import numpy as np
@@ -52,10 +54,63 @@ def _yaw_from_xmat(mat: np.ndarray) -> float:
     return float(math.atan2(mat[1, 0], mat[0, 0]))
 
 
+@dataclass
+class FrozenMapGrid:
+    """2D frozen elevation/variance grid loaded from frozen_map_recorder `.npz`."""
+
+    elevation: np.ndarray  # shape (rows, cols), row 0 = +x max, col 0 = +y max
+    variance: np.ndarray  # shape (rows, cols)
+    resolution: float
+    length_x: float
+    length_y: float
+    center_x: float
+    center_y: float
+
+    @classmethod
+    def from_npz(cls, path: Path | str) -> FrozenMapGrid:
+        d = np.load(str(path))
+        elev = np.asarray(d["elevation"], dtype=np.float32)
+        var = np.asarray(d["variance"], dtype=np.float32) if "variance" in d else np.zeros_like(elev)
+        return cls(
+            elevation=elev,
+            variance=var,
+            resolution=float(d["resolution"]),
+            length_x=float(d["length_x"]),
+            length_y=float(d["length_y"]),
+            center_x=float(d["center_x"]),
+            center_y=float(d["center_y"]),
+        )
+
+
+def lookup_frozen_map_grid(grid: FrozenMapGrid, wx: float, wy: float) -> tuple[bool, float, float]:
+    """Exact Python equivalent of C++ PolicyRunner::lookup_frozen_map."""
+    rows, cols = grid.elevation.shape
+    dx = (grid.center_x + 0.5 * grid.length_x) - wx
+    dy = (grid.center_y + 0.5 * grid.length_y) - wy
+    r = int(math.floor(dx / grid.resolution))
+    c = int(math.floor(dy / grid.resolution))
+    if r < 0 or r >= rows or c < 0 or c >= cols:
+        return False, 0.0, 0.0
+    e = float(grid.elevation[r, c])
+    if not math.isfinite(e):
+        return False, 0.0, 0.0
+    v = float(grid.variance[r, c])
+    if not math.isfinite(v):
+        v = 0.0
+    return True, e, max(0.0, v)
+
+
 class CpuJumpRunner:
     """Runs an exported stand-jump ONNX policy on a standalone exported gap scene in CPU MuJoCo."""
 
-    def __init__(self, scene_xml: Path | str, onnx_path: Path | str):
+    def __init__(
+        self,
+        scene_xml: Path | str,
+        onnx_path: Path | str,
+        frozen_map_npz: Path | str | None = None,
+        map_origin_shift: tuple[float, float] = (0.0, 0.0),
+        map_noise_fn: Callable[[np.ndarray, np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]] | None = None,
+    ):
         self.scene_xml = Path(scene_xml)
         self.onnx_path = Path(onnx_path)
 
@@ -180,6 +235,15 @@ class CpuJumpRunner:
         self.step_count = 0
         self.had_failure_contact = False
         self.spawn_pos = np.zeros(3, dtype=np.float64)
+        self._frozen_map: FrozenMapGrid | None = (
+            FrozenMapGrid.from_npz(frozen_map_npz) if frozen_map_npz is not None else None
+        )
+        self._map_origin_shift = (float(map_origin_shift[0]), float(map_origin_shift[1]))
+        self._map_noise_fn = map_noise_fn
+
+    def set_frozen_map_npz(self, path: Path | str | None, origin_shift: tuple[float, float] = (0.0, 0.0)) -> None:
+        self._frozen_map = FrozenMapGrid.from_npz(path) if path is not None else None
+        self._map_origin_shift = (float(origin_shift[0]), float(origin_shift[1]))
 
     def reset(
         self,
@@ -213,22 +277,50 @@ class CpuJumpRunner:
         self.spawn_pos = self.data.qpos[:3].copy()
         return self.observation()
 
-    def _height_grid(self) -> np.ndarray:
+    def _height_grid_and_uncertainty(self) -> tuple[np.ndarray, np.ndarray]:
         pos = self.data.site_xpos[self._scan_site_id]
         mat = self.data.site_xmat[self._scan_site_id].reshape(3, 3)
         yaw = _yaw_from_xmat(mat)
         c, s = math.cos(yaw), math.sin(yaw)
 
+        out = np.empty(self._num_rays, dtype=np.float32)
+        unc = np.zeros(self._num_rays, dtype=np.float32)
+
+        if self._frozen_map is not None:
+            sx_off, sy_off = self._map_origin_shift
+            sz = float(pos[2])
+            for i in range(self._num_rays):
+                gx, gy = self._grid_x[i], self._grid_y[i]
+                wx = pos[0] + c * gx - s * gy + sx_off
+                wy = pos[1] + s * gx + c * gy + sy_off
+                ok, elev, var = lookup_frozen_map_grid(self._frozen_map, wx, wy)
+                if ok:
+                    dist = sz - elev
+                    if dist < 0.0 or dist > self.max_distance:
+                        out[i] = 1.0
+                    else:
+                        out[i] = float(dist / self.max_distance)
+                    unc[i] = float(min(1.0, max(0.0, math.sqrt(max(0.0, var)))))
+                else:
+                    out[i] = 1.0
+                    unc[i] = 1.0
+            return out, unc
+
         geomgroup = np.array([1, 0, 0, 0, 0, 0], dtype=np.uint8)
         vec = np.array([0.0, 0.0, -1.0], dtype=np.float64)
         geomid = np.zeros(1, dtype=np.int32)
-        out = np.empty(self._num_rays, dtype=np.float32)
         pnt = np.empty(3, dtype=np.float64)
         pnt[2] = pos[2]
+        world_x = np.empty(self._num_rays, dtype=np.float64)
+        world_y = np.empty(self._num_rays, dtype=np.float64)
         for i in range(self._num_rays):
             gx, gy = self._grid_x[i], self._grid_y[i]
-            pnt[0] = pos[0] + c * gx - s * gy
-            pnt[1] = pos[1] + s * gx + c * gy
+            wx = pos[0] + c * gx - s * gy
+            wy = pos[1] + s * gx + c * gy
+            world_x[i] = wx
+            world_y[i] = wy
+            pnt[0] = wx
+            pnt[1] = wy
             dist = mujoco.mj_ray(self.model, self.data, pnt, vec, geomgroup, 1, -1, geomid)
             if dist < 0.0:
                 pnt[0] += 1e-6
@@ -237,7 +329,12 @@ class CpuJumpRunner:
                 out[i] = 1.0  # miss_value / max_distance
             else:
                 out[i] = float(dist / self.max_distance)
-        return out
+        if self._map_noise_fn is not None:
+            out, unc = self._map_noise_fn(out, world_x, world_y)
+        return out, unc
+
+    def _height_grid(self) -> np.ndarray:
+        return self._height_grid_and_uncertainty()[0]
 
     def observation(self) -> np.ndarray:
         """Build the 596-float actor observation vector in exact Task 4 order."""
@@ -257,8 +354,7 @@ class CpuJumpRunner:
 
         q_rel = self.data.qpos[self._jnt_qpos_adr_arr] - self.default_joint_pos
         qd = self.data.qvel[self._jnt_dof_adr_arr]
-        hgrid = self._height_grid()
-        unc = np.zeros(self._num_rays, dtype=np.float32)
+        hgrid, unc = self._height_grid_and_uncertainty()
 
         return np.concatenate(
             [

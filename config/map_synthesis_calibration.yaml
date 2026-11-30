@@ -1,0 +1,26 @@
+date: '2026-11-30'
+num_maps: 9
+source_maps:
+- frozen_1796054552054_5519999999_edu.npz
+- frozen_1796054568560_8119999999_go2x.npz
+- frozen_1796054678559_6559999999_edu.npz
+- frozen_1796054690755_5699999999_go2x.npz
+- frozen_1796055238833_8219999999_edu.npz
+- frozen_1796055251116_5819999999_go2x.npz
+- frozen_5719999999_go2x.npz
+- frozen_5899999999_edu.npz
+- frozen_8419999999_edu.npz
+dog_sigma_m: 0.06252
+bird_sigma_m: 0.008
+cliff_smear_width_m: 0.1
+cliff_smear_bias_m: -0.1217
+cliff_smear_std_m: 0.2098
+hole_rate_near: 0.0
+hole_rate_landing: 0.0
+var_floor: 0.0001
+var_ceil: 0.00048
+var_median_dog: 0.0001
+var_median_bird: 0.0001
+freeze_pose_xy_std_m: 0.03
+freeze_pose_z_std_m: 0.015
+freeze_pose_yaw_std_rad: 0.03

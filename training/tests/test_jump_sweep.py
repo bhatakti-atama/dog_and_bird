@@ -35,3 +35,28 @@ def test_envelope_from_rows():
     ]
     assert env["max_gap_by_drop"] == {0.15: 0.40, 0.40: 0.0}
     assert env["trials_per_cell"] == 50
+
+
+def test_envelope_from_3d_rough_rows():
+    from jump_sweep import envelope_from_rows
+
+    rows = [
+        {"gap_width": 0.40, "drop": 0.15, "roughness": 0.00, "trials": 50, "successes": 50, "success_rate": 1.0},
+        {"gap_width": 0.60, "drop": 0.15, "roughness": 0.00, "trials": 50, "successes": 48, "success_rate": 0.96},
+        {"gap_width": 0.40, "drop": 0.15, "roughness": 0.04, "trials": 50, "successes": 47, "success_rate": 0.94},
+        {"gap_width": 0.60, "drop": 0.15, "roughness": 0.04, "trials": 50, "successes": 40, "success_rate": 0.80},
+        {"gap_width": 0.50, "drop": 0.25, "roughness": 0.08, "trials": 50, "successes": 46, "success_rate": 0.92},
+    ]
+    env = envelope_from_rows(rows, policy="rough.onnx")
+    assert env["cells"] == [
+        {"gap_width": 0.40, "drop": 0.15, "roughness": 0.00},
+        {"gap_width": 0.60, "drop": 0.15, "roughness": 0.00},
+        {"gap_width": 0.40, "drop": 0.15, "roughness": 0.04},
+        {"gap_width": 0.50, "drop": 0.25, "roughness": 0.08},
+    ]
+    assert env["max_gap_by_drop"] == {0.15: 0.60, 0.25: 0.0}
+    assert env["max_gap_by_drop_and_roughness"] == {
+        0.0: {0.15: 0.60, 0.25: 0.0},
+        0.04: {0.15: 0.40, 0.25: 0.0},
+        0.08: {0.15: 0.0, 0.25: 0.50},
+    }

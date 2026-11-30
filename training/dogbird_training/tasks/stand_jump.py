@@ -44,6 +44,7 @@ from dogbird_training.terrains import FlatJumpTerrainCfg, GapDropTerrainCfg
 TASK_ID = "DogBird-GO2-StandJump"
 FULL_GRID_TASK_ID = "DogBird-GO2-StandJump-FullGrid"
 ROUGH_TASK_ID = "DogBird-GO2-StandJump-Rough"
+ROUGH_SOFT_TASK_ID = "DogBird-GO2-StandJump-Rough-Soft"
 SOFT_TASK_ID = "DogBird-GO2-StandJump-Soft"
 VERTICAL_TASK_ID = "DogBird-GO2-JumpVertical"
 DISTANCE_TASK_ID = "DogBird-GO2-JumpDistance"
@@ -120,22 +121,67 @@ def stand_jump_full_grid_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     return cfg
 
 
-def stand_jump_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
-    """Plan 5 head-start: full gap x drop grid onto 20 cm uneven rubble landings (up to 8 cm roughness)."""
-    cfg = _jump_env_cfg("gap", play, strict_contact=True)
+def _configure_rough_env(cfg: ManagerBasedRlEnvCfg, play: bool) -> ManagerBasedRlEnvCfg:
+    """Apply Plan 5 rough-landing terrain (full gap x drop, 0-8 cm rubble, far lips) + calibrated map synthesis."""
     assert cfg.scene.terrain is not None and cfg.scene.terrain.terrain_generator is not None
     rough_cols = 4
+    cfg.scene.num_envs = 2048
+    cfg.scene.terrain.terrain_generator.num_rows = 8
     cfg.scene.terrain.terrain_generator.num_cols = rough_cols
+    # Disable demoting curriculum when warm-starting from gap_v4: uniformly cover 0.10..0.70 m gaps
+    # across all 4 roughness/lip columns simultaneously so wide-gap skills are never forgotten.
+    cfg.scene.terrain.terrain_generator.curriculum = False
+    cfg.curriculum = {}
+    # Columns span flat (preserves 95-100% flat & Stage 2 real-map accuracy) through 5 cm rubble + far lips
+    # (10 cm peak-to-peak; 8 cm = 16 cm peak-to-peak exceeds Go2's ~14 cm knee clearance under strict 0-N).
+    col_specs = (
+        ((0.0, 0.0), 0.0),
+        ((0.02, 0.03), 0.0),
+        ((0.04, 0.05), 0.05),
+        ((0.04, 0.05), 0.07),
+    )
     cfg.scene.terrain.terrain_generator.sub_terrains = {
         f"gap_drop_{i}": stand_jump_terrain(
+            gap_width_range=(0.10, 0.70),
             random_drop_max_by_difficulty=None,
-            roughness_range=(0.0, 0.08),
+            roughness_range=r_range,
+            far_lip_height=lip_h,
+            clamp_far_lip_to_drop=True,
+            clamp_roughness_to_drop=True,
+            rubble_patch_size=(1.8, 1.8),
         )
-        for i in range(rough_cols)
+        for i, (r_range, lip_h) in enumerate(col_specs)
     }
-    cfg.sim.njmax = 600
-    cfg.sim.nconmax = 32
+    cfg.sim.njmax = 300
+    cfg.sim.nconmax = 24
+    # Stronger pre-go stillness prevents moved_before_go creep on noisy real maps.
+    cfg.rewards["hold_still"].weight = -4.0
+    # Encourage planting all 4 feet firmly on uneven rubble after landing (prevents 3-leg timeouts).
+    cfg.rewards["feet_planted"] = RewardTermCfg(
+        func=jump_mdp.feet_planted, weight=3.0, params={"command_name": "jump"}
+    )
+    # Actor receives calibrated fused-map synthesis (noise, cliff smear, dropout holes, uncertainty);
+    # critic keeps privileged clean height_scan + zero uncertainty (same 596 / 605 dims as gap_v4).
+    if not play:
+        cfg.observations["actor"].terms["height_grid"] = ObservationTermCfg(
+            func=jump_mdp.synthesized_height_grid,
+            params={"sensor_name": "jump_scan", "command_name": "jump"},
+        )
+        cfg.observations["actor"].terms["height_uncertainty"] = ObservationTermCfg(
+            func=jump_mdp.synthesized_height_uncertainty,
+            params={"sensor_name": "jump_scan", "command_name": "jump"},
+        )
     return cfg
+
+
+def stand_jump_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+    """Plan 5 strict 0-N rough-landing task with calibrated fused-map synthesis."""
+    return _configure_rough_env(_jump_env_cfg("gap", play, strict_contact=True), play=play)
+
+
+def stand_jump_rough_soft_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+    """Plan 5 soft-contact curriculum phase for rough landings (jump_success stays strict 0-N)."""
+    return _configure_rough_env(_jump_env_cfg("gap", play, strict_contact=play), play=play)
 
 
 def stand_jump_soft_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
@@ -355,6 +401,7 @@ for _task_id, _make, _exp in (
     (TASK_ID, stand_jump_env_cfg, "go2_stand_jump"),
     (FULL_GRID_TASK_ID, stand_jump_full_grid_env_cfg, "go2_stand_jump"),
     (ROUGH_TASK_ID, stand_jump_rough_env_cfg, "go2_stand_jump_rough"),
+    (ROUGH_SOFT_TASK_ID, stand_jump_rough_soft_env_cfg, "go2_stand_jump_rough"),
     (SOFT_TASK_ID, stand_jump_soft_env_cfg, "go2_stand_jump"),
     (DISTANCE_TASK_ID, jump_distance_env_cfg, "go2_jump_distance"),
     (VERTICAL_TASK_ID, jump_vertical_env_cfg, "go2_jump_vertical"),

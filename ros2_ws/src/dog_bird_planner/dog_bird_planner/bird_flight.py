@@ -52,17 +52,20 @@ def compute_scout_landing_cmd(
     standoff_x: float = 0.90,
     altitude_above_target: float = 1.75,
     max_speed: float = 1.0,
+    jump_yaw: float = 0.0,
 ) -> tuple[float, float, float, float]:
-    """Compute world-frame (vx, vy, vz, yaw_rate) to hover ahead of gap pointing 60-deg stereo at landing."""
-    tx = target_xyz[0] - standoff_x
-    ty = target_xyz[1]
+    """Compute world-frame (vx, vy, vz, yaw_rate) to hover ahead of gap along jump_yaw pointing stereo at landing."""
+    tx = target_xyz[0] - standoff_x * math.cos(jump_yaw)
+    ty = target_xyz[1] - standoff_x * math.sin(jump_yaw)
     tz = max(1.55, target_xyz[2] + altitude_above_target)
 
     vx = max(-max_speed, min(max_speed, 1.4 * (tx - bird_xyz[0])))
     vy = max(-max_speed, min(max_speed, 1.4 * (ty - bird_xyz[1])))
     vz = max(-0.6, min(0.6, 1.2 * (tz - bird_xyz[2])))
 
-    desired_yaw = math.atan2(target_xyz[1] - bird_xyz[1], max(0.2, target_xyz[0] - bird_xyz[0]))
+    dx_t = target_xyz[0] - bird_xyz[0]
+    dy_t = target_xyz[1] - bird_xyz[1]
+    desired_yaw = math.atan2(dy_t, dx_t) if math.hypot(dx_t, dy_t) > 0.15 else jump_yaw
     yaw_err = wrap_to_pi(desired_yaw - bird_yaw)
     wz = max(-0.8, min(0.8, 1.4 * yaw_err))
     return vx, vy, vz, wz
@@ -112,7 +115,8 @@ class BirdFlight(Node):
 
         if self._mode == "SCOUT_LANDING" and self._scout_target is not None:
             tp = self._scout_target.pose.position
-            vx, vy, vz, wz = compute_scout_landing_cmd((bp.x, bp.y, bp.z), byaw, (tp.x, tp.y, tp.z))
+            tyaw = yaw_from_quat(self._scout_target.pose.orientation)
+            vx, vy, vz, wz = compute_scout_landing_cmd((bp.x, bp.y, bp.z), byaw, (tp.x, tp.y, tp.z), jump_yaw=tyaw)
         else:
             # In real mode, hover until the Dog pose EKF has converged (pose_cov_xx < 0.25; oracle uses 0.0).
             if self._dog_odom is None or self._dog_odom.pose.covariance[0] >= 0.25:

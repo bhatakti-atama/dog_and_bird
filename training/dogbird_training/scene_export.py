@@ -18,13 +18,23 @@ SWEEP_GAP_WIDTHS = tuple(round(0.10 * i, 2) for i in range(1, 11))  # 0.10 ... 1
 SWEEP_DROPS = (0.05, 0.15, 0.25, 0.40)
 
 
-def export_gap_scene(gap_width: float, drop: float, roughness: float, seed: int, path: Path) -> Path:
+def export_gap_scene(
+    gap_width: float,
+    drop: float,
+    roughness: float,
+    seed: int,
+    path: Path,
+    far_lip_height: float = 0.0,
+    foothold_cell: float = 0.20,
+) -> Path:
     """Write one GapDropTerrainCfg patch with fixed values, in a body named 'terrain'."""
     cfg = replace(
         GapDropTerrainCfg(),
         gap_width_range=(gap_width, gap_width),
         drop_range=(drop, drop),
         roughness_range=(roughness, roughness),
+        far_lip_height=far_lip_height,
+        foothold_cell=foothold_cell,
     )
     spec = mujoco.MjSpec()
     spec.modelname = f"gap_w{gap_width:.2f}_d{drop:.2f}"
@@ -45,3 +55,40 @@ def export_sweep(out_dir: Path) -> list[Path]:
         for w in SWEEP_GAP_WIDTHS
         for d in SWEEP_DROPS
     ]
+
+
+def export_rough_sweep(
+    out_dir: Path,
+    gap_widths: tuple[float, ...] = (0.40, 0.50, 0.60),
+    drops: tuple[float, ...] = (0.15, 0.25, 0.40),
+    roughnesses: tuple[float, ...] = (0.00, 0.04, 0.08),
+    far_lip_heights: tuple[float, ...] = (0.00, 0.06),
+    foothold_cell: float = 0.20,
+    seed: int = 0,
+) -> list[Path]:
+    """Export rough-landing gap scenes (skips invalid cells where roughness >= drop or lip >= drop)."""
+    out_dir = Path(out_dir)
+    paths: list[Path] = []
+    idx = 0
+    for w in gap_widths:
+        for d in drops:
+            for r in roughnesses:
+                if r >= d - 1e-6:
+                    continue
+                for lip in far_lip_heights:
+                    if lip >= d - 1e-6:
+                        continue
+                    fname = f"gap_w{w:.2f}_d{d:.2f}_r{r:.2f}_l{lip:.2f}.xml"
+                    paths.append(
+                        export_gap_scene(
+                            w,
+                            d,
+                            r,
+                            seed=seed + idx,
+                            path=out_dir / fname,
+                            far_lip_height=lip,
+                            foothold_cell=foothold_cell,
+                        )
+                    )
+                    idx += 1
+    return paths

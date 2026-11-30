@@ -69,6 +69,14 @@ class GapDropTerrainCfg(SubTerrainCfg):
     pit_depth: float = 2.0
     far_lip_height: float = 0.0
     """Height of a lip at the landing's near edge, above the nominal landing top."""
+    clamp_far_lip_to_drop: bool = False
+    """If True, clamp far_lip_height strictly below drop when drop_mode='random'."""
+    clamp_roughness_to_drop: bool = False
+    """If True, clamp roughness strictly below drop when drop_mode='random'."""
+    rubble_patch_size: tuple[float, float] | None = None
+    """Optional (length_x, width_y) active rubble patch starting at x_land, centred on size_y/2.
+    When set, only this landing zone is subdivided into foothold_cell boxes and the unused outer
+    apron is 3 flat boxes, cutting terrain geom count ~5x for GPU VRAM efficiency."""
     drop_mode: Literal["difficulty", "random"] = "difficulty"
     """"difficulty": drop interpolated by difficulty. "random": drawn uniformly from drop_range
     with rng, so a curriculum over difficulty raises the gap width alone."""
@@ -105,11 +113,16 @@ class GapDropTerrainCfg(SubTerrainCfg):
             drop = float(rng.uniform(self.drop_range[0], hi))
         else:
             drop = _lerp(self.drop_range, difficulty)
+        if self.clamp_roughness_to_drop and r >= drop:
+            r = max(0.0, drop - 0.01)
+        lip_h = self.far_lip_height
+        if self.clamp_far_lip_to_drop and lip_h >= drop:
+            lip_h = max(0.0, drop - 0.02)
         if not (0 < drop - r and drop + r < self.pit_depth):
             raise ValueError(f"landing band [-{drop + r}, -{drop - r}] must lie in (-pit_depth, 0)")
-        if self.far_lip_height >= drop:
+        if lip_h >= drop:
             raise ValueError(
-                f"far lip top {-drop + self.far_lip_height:+.3f} m must stay below the take-off top"
+                f"far lip top {-drop + lip_h:+.3f} m must stay below the take-off top"
             )
 
         geoms: list[TerrainGeometry] = []
@@ -132,29 +145,47 @@ class GapDropTerrainCfg(SubTerrainCfg):
         origin = np.array([self.takeoff_length - 0.5, size_y / 2, 0.0])
         far_edge = {"far_edge": np.array([[x_land, size_y / 2, -drop]])}
 
-        if r == 0 and self.far_lip_height == 0:
+        if r == 0 and lip_h == 0:
             add_box(x_land, size_x, 0.0, size_y, -drop, -self.pit_depth, _landing_rgba(0.5))
             return TerrainOutput(origin=origin, geometries=geoms, flat_patches=far_edge)
 
-        # Landing grid. The last row/column may be narrower than foothold_cell.
+        # Landing grid. Optionally restrict fine rubble cells to rubble_patch_size around the landing.
         cell = self.foothold_cell
-        nx = math.ceil((size_x - x_land) / cell - 1e-9)
-        ny = math.ceil(size_y / cell - 1e-9)
+        eps = 1e-6
+        if self.rubble_patch_size is not None:
+            rx, ry = self.rubble_patch_size
+            x_r1 = min(size_x, x_land + rx)
+            y_r0 = max(0.0, 0.5 * size_y - 0.5 * ry)
+            y_r1 = min(size_y, 0.5 * size_y + 0.5 * ry)
+        else:
+            x_r1, y_r0, y_r1 = size_x, 0.0, size_y
+
+        # Outer flat apron boxes (if rubble_patch_size < full landing).
+        if x_r1 < size_x - 1e-6:
+            add_box(x_r1 - eps, size_x, 0.0, size_y, -drop, -self.pit_depth, _landing_rgba(0.5))
+        if y_r0 > 1e-6:
+            add_box(x_land, x_r1 + eps, 0.0, y_r0 + eps, -drop, -self.pit_depth, _landing_rgba(0.5))
+        if y_r1 < size_y - 1e-6:
+            add_box(x_land, x_r1 + eps, y_r1 - eps, size_y, -drop, -self.pit_depth, _landing_rgba(0.5))
+
+        nx = math.ceil((x_r1 - x_land) / cell - 1e-9)
+        ny = math.ceil((y_r1 - y_r0) / cell - 1e-9)
         offsets = rng.uniform(-r, r, size=(nx, ny)) if r > 0 else np.zeros((nx, ny))
         first_ix = 0
-        if self.far_lip_height > 0:
-            add_box(x_land, min(x_land + cell, size_x), 0.0, size_y,
-                    -drop + self.far_lip_height, -self.pit_depth, _LIP_RGBA)
+        if lip_h > 0:
+            add_box(x_land, min(x_land + cell, x_r1), y_r0, y_r1,
+                    -drop + lip_h, -self.pit_depth, _LIP_RGBA)
             first_ix = 1
+        # Overlap neighbouring landing cells by 1e-6 m so vertical Warp rays never slip through seams.
         for ix in range(first_ix, nx):
             x0 = x_land + ix * cell
-            x1 = min(x0 + cell, size_x)
+            x1 = min(x0 + cell, x_r1)
             for iy in range(ny):
-                y0 = iy * cell
-                y1 = min(y0 + cell, size_y)
+                y0 = y_r0 + iy * cell
+                y1 = min(y0 + cell, y_r1)
                 top = -drop + float(offsets[ix, iy])
                 t = 0.5 if r == 0 else (offsets[ix, iy] + r) / (2 * r)
-                add_box(x0, x1, y0, y1, top, -self.pit_depth, _landing_rgba(t))
+                add_box(x0 - eps, x1 + eps, y0 - eps, y1 + eps, top, -self.pit_depth, _landing_rgba(t))
 
         return TerrainOutput(origin=origin, geometries=geoms, flat_patches=far_edge)
 

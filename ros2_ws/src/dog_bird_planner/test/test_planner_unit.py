@@ -97,3 +97,55 @@ def test_map_readiness_requires_near_and_landing_coverage():
     assert ready_ok
     assert st_ok["near_cov"] >= 0.95
     assert st_ok["land_cov"] >= 0.95
+
+
+def test_rotated_jump_heading_roi_and_scout():
+    # +90 deg (+Y) jump heading: scout hover sits 0.90 m behind target along -Y facing +Y.
+    vx, vy, vz, wz = compute_scout_landing_cmd(
+        (2.0, 4.05, 1.60), math.pi / 2, (2.0, 4.95, -0.15), jump_yaw=math.pi / 2
+    )
+    assert abs(vx) < 1e-6
+    assert abs(vy) < 1e-6
+    assert abs(vz) < 1e-6
+    assert abs(wz) < 1e-6
+
+    # Rotated map readiness for +Y jump: takeoff at (4.5, 1.0), landing at (4.5, 2.25).
+    res = 0.05
+    lx, ly = 10.0, 6.0
+    cx, cy = 4.5, 2.0
+    rows, cols = int(round(lx / res)), int(round(ly / res))
+    elev = [float("nan")] * (rows * cols)
+    var = [float("nan")] * (rows * cols)
+    for c in range(cols):
+        wy = (cy + 0.5 * ly) - (c + 0.5) * res
+        for r in range(rows):
+            wx = (cx + 0.5 * lx) - (r + 0.5) * res
+            if 4.0 <= wx <= 5.0 and 0.6 <= wy <= 1.4:
+                elev[c * rows + r] = 0.0
+                var[c * rows + r] = 0.001
+            if 4.0 <= wx <= 5.0 and 1.8 <= wy <= 2.7:
+                elev[c * rows + r] = -0.15
+                var[c * rows + r] = 0.001
+
+    msg = GridMap()
+    msg.info.resolution = res
+    msg.info.length_x = lx
+    msg.info.length_y = ly
+    msg.info.pose.position.x = cx
+    msg.info.pose.position.y = cy
+    msg.layers = ["elevation", "variance"]
+
+    def _arr(vals):
+        a = Float32MultiArray()
+        a.layout.dim = [
+            MultiArrayDimension(label="column_index", size=cols, stride=rows * cols),
+            MultiArrayDimension(label="row_index", size=rows, stride=rows),
+        ]
+        a.data = vals
+        return a
+
+    msg.data = [_arr(elev), _arr(var)]
+    ready, stats = check_map_readiness(msg, (4.5, 1.0), (4.5, 2.25))
+    assert ready, stats
+    assert stats["near_cov"] >= 0.95
+    assert stats["land_cov"] >= 0.95

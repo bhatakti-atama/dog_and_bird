@@ -29,6 +29,26 @@ def _reset_normalizer(state_dict: dict) -> dict:
     return out
 
 
+def _sanitize_kept_normalizer(state_dict: dict, min_var: float = 1e-4, max_count: float = 100_000.0) -> dict:
+    """Keep learned mean/std for active channels, but reset dead (zero-variance) channels to std=1.
+
+    Prevents newly active channels (like Plan 5 height_uncertainty, which was all-0 in Plan 2)
+    from dividing by eps and blowing up the policy's first layer on iteration 0.
+    """
+    out = dict(state_dict)
+    if "obs_normalizer._var" in out and "obs_normalizer._std" in out:
+        var = out["obs_normalizer._var"].clone()
+        std = out["obs_normalizer._std"].clone()
+        dead = var < min_var
+        var[dead] = 1.0
+        std[dead] = 1.0
+        out["obs_normalizer._var"] = var
+        out["obs_normalizer._std"] = std
+    if "obs_normalizer.count" in out:
+        out["obs_normalizer.count"] = torch.clamp(out["obs_normalizer.count"].clone(), max=max_count)
+    return out
+
+
 def make_init_checkpoint(
     src: Path,
     dst: Path,
@@ -37,9 +57,11 @@ def make_init_checkpoint(
     keep_normalizer: bool = False,
 ) -> Path:
     data = torch.load(src, map_location="cpu", weights_only=False)
-    if not keep_normalizer:
-        for key in ("actor_state_dict", "critic_state_dict"):
-            if key in data and isinstance(data[key], dict):
+    for key in ("actor_state_dict", "critic_state_dict"):
+        if key in data and isinstance(data[key], dict):
+            if keep_normalizer:
+                data[key] = _sanitize_kept_normalizer(data[key])
+            else:
                 data[key] = _reset_normalizer(data[key])
     if "actor_state_dict" in data and isinstance(data["actor_state_dict"], dict):
         actor_sd = dict(data["actor_state_dict"])
@@ -48,8 +70,7 @@ def make_init_checkpoint(
         data["actor_state_dict"] = actor_sd
     if "optimizer_state_dict" in data and isinstance(data["optimizer_state_dict"], dict):
         opt = dict(data["optimizer_state_dict"])
-        if not keep_normalizer:
-            opt["state"] = {}
+        opt["state"] = {}
         opt["param_groups"] = [{**pg, "lr": lr} for pg in opt.get("param_groups", [])]
         data["optimizer_state_dict"] = opt
     data["iter"] = 0

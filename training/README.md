@@ -281,8 +281,21 @@ Tested `parkour_mjlab` PIE first against the Plan 3 Task 1 gate (walk 1.5 m to a
 - `walk_v1` trained in **27m 11s** (4096 envs × 3000 iters, `rel_standing_envs=0.15`, real DC-motor limits from `go2_entity_cfg()`). ONNX: `$DOGBIRD_DATA/logs/rsl_rl/go2_walk/walk_v1/2026-11-30_00-51-48_seg0/policy.onnx`. Media: [docs/media/2026-11-30_plan-3-walk-v1/](../docs/media/2026-11-30_plan-3-walk-v1/README.md).
 - Rough-terrain spot check (`eval/walk_vs_pie_rough.py`): `walk_v1` (flat-trained) crosses 4 cm rubble (`5.14 s`) and never falls on 8 cm rubble/steps, while PIE crosses 8 cm rubble/steps faster (`3.1 s`). Train a rough-terrain walker in Plan 5 alongside rough-landing jumps.
 
+## Plan 5: Rough-landing jump policy (`rough_v4`), 3D envelope & rough walker (`walk_rough_v2`)
+
+- **Baseline gate (2026-11-30):** Both `gap_v4` (`17.2%` at `0.04 m` rough, `2.2%` at `0.08 m` rough, `83.9%` on Stage 2 real `.npz` maps) and `parkour_mjlab` PIE (`0–5%` at `0.40–0.60 m` rough) failed (`docs/experiments/2026-11-30-plan-5-rough-baseline-gate.md`).
+- **GPU benchmark (`10 cm` vs `20 cm`):** `rubble_patch_size = (1.8, 1.8)` (~5.5× fewer geoms) lifted `20 cm` rough training to **`2048` envs** (`5,482 MiB` peak, `45,830 steps/s`, `nefc_max = 24/300`, 0 crashes). `10 cm` fit at `1024`/`2048` envs (`6.8`/`9.6 GB`) but was 2× slower (`20–22k steps/s`). Details: [experiments/gpu_memory_rough_jump/README.md](experiments/gpu_memory_rough_jump/README.md).
+- **Training record (`DogBird-GO2-StandJump-Rough`, calibrated `map_synthesis.py`):**
+  - `rough_v1` (1500 iters, `keep_normalizer=False`): reset `obs_normalizer` collapsed `terrain_levels` to `1.80` (`8.3%` flat).
+  - `rough_v2` (1500 iters, `_sanitize_kept_normalizer`): `terrain_levels = 2.34` still trapped below `0.40 m` (`37.2%` flat, `28.9%` real maps).
+  - `rough_v3` (4000 iters, curriculum-free `8 × 4` uniform grid + `feet_planted = +3.0`): `76.1%` flat, `59.4%` at `0.04 m` rough, `59.4–60.6%` real maps; `0.08 m` (`16 cm` peak-to-peak) hit physical knee-clearance limit under strict 0-N.
+  - **`rough_v4` (final Plan 5, 2000 iters from `rough_v3`, `0–5 cm` fallback band, `hold_still = -4.0`, 0 crashes):** `86.7%` flat, `60.6%` at `0.04 m` rough (3.5× over `gap_v4`), `72.8%` with `0.06 m` lip, `0/180` `moved_before_go`, **`0.055 cm`** live CPU–Warp rough-landing parity. ONNX: `$DOGBIRD_DATA/logs/rsl_rl/go2_stand_jump_rough/rough_v4/2026-12-01_00-50-54_seg0/policy.onnx`.
+- **Official 3D CPU MuJoCo envelope (`config/jump_envelope.yaml`, 105 cells × 50 trials, calibrated map noise, strict 0-N):** `≥ 90%` up to **`0.50 m`** (`0.15/0.25 m` drops) on both `0.00 m` and `0.02 m` rough; closed Plan 2's short-gap/deep-drop OOD cells (`0.10–0.30 m` now `90–100%`).
+- **Rough-terrain walker (`DogBird-GO2-Walk-Rough`, `walk_rough_v2`, 1500 iters, 18m 16s, 0 crashes):** **10/10** waypoint gate (`0.051 m` err, `0.0047 m/s` hold, `0.15 ms/step`) and **3/3** rough traversal (`rubble_4cm` `4.68 s`, `rubble_8cm` `6.58 s`, `step_8cm` `8.06 s`, 0 falls). ONNX: `$DOGBIRD_DATA/logs/rsl_rl/go2_walk_rough/walk_rough_v2/2026-12-01_01-41-49_seg0/policy.onnx`.
+
 ## Open items for later plans
 
+- **Resolved in Plan 5:** *Ray probes at cell seams* — added `1e-6 m` cell overlap in `terrains.py` (`0.055 cm` live rough CPU–Warp parity). *Constraint reservation & rough-terrain VRAM* — `rubble_patch_size = (1.8, 1.8)` + `njmax = 300, nconmax = 24` fits `2048` envs at `5.48 GB`. *Rough-terrain walker* — trained `walk_rough_v2`.
 - **Resolved in Plan 3 (Task 2):** *Edge-strike parity* — added `test_edge_strike_short_window_parity` (0.25 s controlled horizontal impact window in `tests/test_physics_parity.py`); CPU and Warp agree within `< 2 cm` (`PASS`).
 - **Resolved in Plan 2:** *Smoke-task terrain layout* — `StandJump` terrains set `border_width = 2.0` and clean sub-terrain separation.
 
@@ -291,15 +304,7 @@ Tested `parkour_mjlab` PIE first against the Plan 3 Task 1 gate (walk 1.5 m to a
   or the mesh BVH build). It is not caused by graphs or cuBQL, nor by the known Warp BVH stack
   bugs. On 20 cm cells: 0 crashes in 13 runs. The exact bug is unknown. Diagnosis, reproducer
   and a draft upstream report are in [experiments/warp_crash/](experiments/warp_crash/README.md).
-  Plan 2's long training runs should still save checkpoints and be able to resume.
-- **Ray probes at cell seams:** a ray straight down an exact seam or corner between landing
-  boxes can slip through the floating-point crack and report the pit. Two tests probed exact
-  seams after the switch to 20 cm cells, and now probe cell middles. The training height scan
-  could rarely hit a seam too. If that ever matters (for the visibility check, say), make
-  neighbouring boxes overlap by about 1e-6 m.
-- **Constraint reservation (`njmax = 1500`) and the height sensors:** these are the remaining
-  untested drivers of the rough-task memory cost. Lowering `njmax` might allow 2048 envs, but
-  check for constraint overflow first.
+  Long training runs should still use `train_resumable.py`.
 
 ## Resolved: Go2 joint ranges (Task 2 stop point, 2026-11-27)
 

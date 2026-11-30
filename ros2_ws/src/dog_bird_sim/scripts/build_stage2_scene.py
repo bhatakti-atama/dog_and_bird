@@ -63,6 +63,10 @@ def build_stage2_scene(
     takeoff_length: float = 4.0,
     occluder_lip_z_top: float | None = None,
     occluder_lip_thickness: float = 0.04,
+    roughness: float = 0.0,
+    far_lip_height: float = 0.0,
+    seed: int = 0,
+    model_name: str = "dog_bird_stage2",
 ) -> Path:
     from mjlab.entity.entity import Entity
 
@@ -72,7 +76,7 @@ def build_stage2_scene(
     cfg = load_robot_config(DEFAULT_ROBOT_CONFIG)
 
     scene = mujoco.MjSpec()
-    scene.modelname = "dog_bird_stage2"
+    scene.modelname = model_name
     scene.visual.global_.offwidth = 640
     scene.visual.global_.offheight = 480
     scene.option.timestep = 0.005
@@ -98,17 +102,18 @@ def build_stage2_scene(
     )
     scene.worldbody.add_light(pos=[0.0, -3.0, 4.0], dir=[0.3, 0.5, -0.8], diffuse=[0.35, 0.35, 0.35])
 
-    # 1. Gap terrain: flat takeoff x in [0, takeoff_length], gap_width, drop, flat landing.
+    # 1. Gap terrain: flat takeoff x in [0, takeoff_length], gap_width, drop, flat or rough landing.
     t_cfg = GapDropTerrainCfg(
         size=(9.0, 4.0),
         takeoff_length=takeoff_length,
         gap_width_range=(gap_width, gap_width),
         drop_range=(drop, drop),
-        roughness_range=(0.0, 0.0),
-        drop_mode="coupled",
+        roughness_range=(roughness, roughness),
+        far_lip_height=far_lip_height,
+        drop_mode="difficulty",
     )
     terrain_body = scene.worldbody.add_body(name="terrain")
-    t_cfg.function(0.5, scene, np.random.default_rng(0))
+    t_cfg.function(0.5, scene, np.random.default_rng(seed))
 
     # Optional low far-side occluder lip at the far edge of the gap (spec 09-world-and-knowledge.md):
     # occludes Dog's chin LiDAR & head D435i from seeing the sunken landing while Bird sees straight down.
@@ -220,6 +225,7 @@ def check_scene_visibility(
     near_edge_x_range: tuple[float, float] = (3.75, 4.02),
     landing_x_range: tuple[float, float] = (4.50, 5.20),
     landing_z: float = -0.40,
+    landing_z_tol: float = 0.04,
     bird_scout_xyz: tuple[float, float, float] = (4.35, 2.0, 1.60),
 ) -> VisibilityReport:
     """Ray-cast Dog L1 LiDAR, Dog D435i depth camera, and Bird stereo depth from take-off/scout poses."""
@@ -256,7 +262,7 @@ def check_scene_visibility(
         return (
             landing_x_range[0] <= pt[0] <= landing_x_range[1]
             and 0.5 <= pt[1] <= 3.5
-            and abs(pt[2] - landing_z) <= 0.04
+            and abs(pt[2] - landing_z) <= landing_z_tol
         )
 
     def _is_near_edge(pt: np.ndarray) -> bool:

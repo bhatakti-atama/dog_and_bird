@@ -105,6 +105,8 @@ class JumpCommand(CommandTerm):
         """New reduction in best_dist on this step (m >= 0), after go and before landing."""
         self.had_failure_contact = torch.zeros(n, dtype=torch.bool, device=dev)
         """True if any trunk/knee contact occurred this episode (keeps jump_success strict even in soft-contact training)."""
+        self.freeze_dz = torch.zeros(n, device=dev)
+        """Per-episode static vertical freeze-offset (m) for calibrated fused-map synthesis."""
         self.metrics["jump_success"] = torch.zeros(n, device=dev)
         self.metrics["landed"] = torch.zeros(n, device=dev)
         self.metrics["peak_height"] = torch.zeros(n, device=dev)
@@ -179,6 +181,10 @@ class JumpCommand(CommandTerm):
         self.best_dist[env_ids] = float("inf")
         self.progress_delta[env_ids] = 0.0
         self.had_failure_contact[env_ids] = False
+        self.freeze_dz[env_ids] = torch.randn(n, device=dev)
+        # Invalidate cached synthesized map so consecutive env.reset() calls never reuse pre-reset obs.
+        if hasattr(self._env, "_dogbird_map_synth_cache"):
+            self._env._dogbird_map_synth_cache = None
 
     def _update_command(self, env_ids: torch.Tensor | None) -> None:
         # Runs after sim.forward(), so freshly reset envs show their post-reset pose here.
@@ -265,6 +271,66 @@ def height_uncertainty(env: ManagerBasedRlEnv, sensor_name: str) -> torch.Tensor
     """
     sensor = env.scene[sensor_name]
     return torch.zeros_like(sensor.data.distances)
+
+
+def _compute_synthesized_map(
+    env: ManagerBasedRlEnv,
+    sensor_name: str,
+    command_name: str,
+    calibration_path: str | None = None,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Compute (hgrid, unc) once per env step so both obs terms share the same noise/holes."""
+    cache = getattr(env, "_dogbird_map_synth_cache", None)
+    step = int(env.common_step_counter)
+    if cache is not None and cache["step"] == step and cache["sensor"] == sensor_name:
+        return cache["hgrid"], cache["unc"]
+
+    from dogbird_training.map_synthesis import apply_fused_map_synthesis, load_map_synthesis_cfg
+
+    cfg = getattr(env, "_dogbird_map_synth_cfg", None)
+    if cfg is None:
+        cfg = load_map_synthesis_cfg(calibration_path)
+        env._dogbird_map_synth_cfg = cfg
+
+    sensor = env.scene[sensor_name]
+    term: JumpCommand = env.command_manager.get_term(command_name)
+    distances = sensor.data.distances
+    ray_x = sensor.data.hit_pos_w[..., 0]
+    near_edge_x = env.scene.env_origins[:, 0] + term.cfg.spawn_before_edge
+    far_edge_x = term.far_edge_w[:, 0]
+    max_dist = float(sensor.cfg.max_distance)
+
+    hgrid, unc = apply_fused_map_synthesis(
+        distances=distances,
+        ray_world_x=ray_x,
+        near_edge_x=near_edge_x,
+        far_edge_x=far_edge_x,
+        cfg=cfg,
+        max_distance=max_dist,
+        freeze_dz=term.freeze_dz * cfg.freeze_pose_z_std_m,
+    )
+    env._dogbird_map_synth_cache = {"step": step, "sensor": sensor_name, "hgrid": hgrid, "unc": unc}
+    return hgrid, unc
+
+
+def synthesized_height_grid(
+    env: ManagerBasedRlEnv,
+    sensor_name: str,
+    command_name: str = "jump",
+    calibration_path: str | None = None,
+) -> torch.Tensor:
+    """Plan 5 actor height grid with calibrated Dog/Bird noise, cliff smearing, and holes."""
+    return _compute_synthesized_map(env, sensor_name, command_name, calibration_path)[0]
+
+
+def synthesized_height_uncertainty(
+    env: ManagerBasedRlEnv,
+    sensor_name: str,
+    command_name: str = "jump",
+    calibration_path: str | None = None,
+) -> torch.Tensor:
+    """Plan 5 actor height uncertainty matching PolicyRunner: clamp(sigma, 0, 1) / 1.0 unknown."""
+    return _compute_synthesized_map(env, sensor_name, command_name, calibration_path)[1]
 
 
 def gap_geometry(env: ManagerBasedRlEnv, command_name: str) -> torch.Tensor:
@@ -533,6 +599,15 @@ def at_target(
         torch.norm(data.root_link_ang_vel_w, dim=-1) < max_ang_speed
     )
     return (term.landed & feet_down & (dist <= TARGET_TOLERANCE_M) & upright & slow).float()
+
+
+def feet_planted(env: ManagerBasedRlEnv, command_name: str) -> torch.Tensor:
+    """After landing: fraction of feet in contact + bonus for all 4 planted (prevents 3-leg rough-rubble stalls)."""
+    term: JumpCommand = env.command_manager.get_term(command_name)
+    contact = env.scene[term.cfg.feet_contact_sensor].data.found.reshape(env.num_envs, -1) > 0
+    frac = contact.float().mean(dim=-1)
+    all4 = contact.all(dim=-1).float()
+    return term.landed.float() * (0.5 * frac + 0.5 * all4)
 
 
 # --- curriculum ------------------------------------------------------------------------

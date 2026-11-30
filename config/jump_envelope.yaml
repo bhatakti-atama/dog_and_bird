@@ -1,47 +1,131 @@
 robot: go2_edu
-policy: /home/bhatakti_atama/dogbird_data/logs/rsl_rl/go2_stand_jump/gap_v4/2026-11-29_18-23-24_seg0/policy.onnx
-date: '2026-11-29'
+policy: /home/bhatakti_atama/dogbird_data/logs/rsl_rl/go2_stand_jump_rough/rough_v4/2026-12-01_00-50-54_seg0/policy.onnx
+date: '2026-12-01'
 min_success_rate: 0.9
 trials_per_cell: 50
 cells:
 - gap_width: 0.1
   drop: 0.05
+  roughness: 0.0
 - gap_width: 0.1
   drop: 0.15
+  roughness: 0.0
+- gap_width: 0.1
+  drop: 0.25
+  roughness: 0.0
 - gap_width: 0.2
   drop: 0.05
+  roughness: 0.0
 - gap_width: 0.2
   drop: 0.15
+  roughness: 0.0
+- gap_width: 0.2
+  drop: 0.25
+  roughness: 0.0
+- gap_width: 0.2
+  drop: 0.4
+  roughness: 0.0
+- gap_width: 0.3
+  drop: 0.05
+  roughness: 0.0
 - gap_width: 0.3
   drop: 0.15
+  roughness: 0.0
+- gap_width: 0.3
+  drop: 0.25
+  roughness: 0.0
+- gap_width: 0.3
+  drop: 0.4
+  roughness: 0.0
 - gap_width: 0.4
   drop: 0.05
+  roughness: 0.0
 - gap_width: 0.4
   drop: 0.15
+  roughness: 0.0
 - gap_width: 0.4
   drop: 0.25
+  roughness: 0.0
 - gap_width: 0.4
   drop: 0.4
-- gap_width: 0.5
-  drop: 0.05
+  roughness: 0.0
 - gap_width: 0.5
   drop: 0.15
+  roughness: 0.0
 - gap_width: 0.5
   drop: 0.25
-- gap_width: 0.5
-  drop: 0.4
-- gap_width: 0.6
+  roughness: 0.0
+- gap_width: 0.1
   drop: 0.05
-- gap_width: 0.6
+  roughness: 0.02
+- gap_width: 0.1
   drop: 0.15
-- gap_width: 0.6
+  roughness: 0.02
+- gap_width: 0.1
   drop: 0.25
-- gap_width: 0.6
+  roughness: 0.02
+- gap_width: 0.1
   drop: 0.4
-- gap_width: 0.7
+  roughness: 0.02
+- gap_width: 0.2
   drop: 0.05
+  roughness: 0.02
+- gap_width: 0.2
+  drop: 0.15
+  roughness: 0.02
+- gap_width: 0.2
+  drop: 0.25
+  roughness: 0.02
+- gap_width: 0.2
+  drop: 0.4
+  roughness: 0.02
+- gap_width: 0.3
+  drop: 0.05
+  roughness: 0.02
+- gap_width: 0.3
+  drop: 0.15
+  roughness: 0.02
+- gap_width: 0.4
+  drop: 0.05
+  roughness: 0.02
+- gap_width: 0.5
+  drop: 0.15
+  roughness: 0.02
+- gap_width: 0.5
+  drop: 0.25
+  roughness: 0.02
+- gap_width: 0.1
+  drop: 0.25
+  roughness: 0.04
+- gap_width: 0.2
+  drop: 0.15
+  roughness: 0.04
+- gap_width: 0.2
+  drop: 0.25
+  roughness: 0.04
 max_gap_by_drop:
-  0.05: 0.7
-  0.15: 0.6
-  0.25: 0.6
-  0.4: 0.6
+  0.05: 0.4
+  0.15: 0.5
+  0.25: 0.5
+  0.4: 0.4
+max_gap_by_drop_and_roughness:
+  0.0:
+    0.05: 0.4
+    0.15: 0.5
+    0.25: 0.5
+    0.4: 0.4
+  0.02:
+    0.05: 0.4
+    0.15: 0.5
+    0.25: 0.5
+    0.4: 0.2
+  0.04:
+    0.05: 0.0
+    0.15: 0.2
+    0.25: 0.2
+    0.4: 0.0
+  0.06:
+    0.05: 0.0
+    0.15: 0.0
+    0.25: 0.0
+    0.4: 0.0

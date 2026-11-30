@@ -30,7 +30,7 @@ source /opt/ros/jazzy/setup.bash && colcon build && colcon test && colcon test-r
 
 `parkour_mjlab` (the PIE baseline) uses its own environment, `training/third_party/parkour_mjlab/.venv`. Run its scripts with `MUJOCO_GL=egl`.
 
-### Status and next steps (as of 2026-11-30)
+### Status and next steps (as of 2026-12-01)
 
 - **Design:** approved and committed on branch `design/bird-guided-blind-jump`. `main` was created from the design branch's tip, and feature branches **squash-merge** into `main` to keep git history clean. The original Gazebo-based project plan was superseded by `README.md` (details in the spec).
 - **Delivery sequence (seven plans across six demoable stages, riskiest first):** see [14-delivery-stages.md](docs/specs/2026-11-27-bird-guided-blind-jump/14-delivery-stages.md):
@@ -63,7 +63,13 @@ source /opt/ros/jazzy/setup.bash && colcon build && colcon test && colcon test-r
   - **Gate:** `elevation_mapping_cupy` failed Criterion 1 (no Jazzy apt package, no `nvcc`/CUDA toolkit, no `cupy` in PEP-668 Python 3.12); switched immediately to the approved custom C++ `grid_map` fallback.
   - **Swapped `oracle_map` → real fusion:** Added `depth_to_points_node` and `elevation_fusion_node` (`grid_map` `elevation`/`variance`/`source`, Dog OBB self-filter, `/fusion/bird_delay_ms`, `/dog/elevation_map`, `/bird/elevation_map`) in `dog_bird_perception`, Bird `SCOUT_LANDING` + `dog_commander` LiDAR accumulation/readiness gate, quarantine-clean `frozen_map_recorder` (`$DOGBIRD_DATA/real_maps/`), `stage2_real.launch.py`, and `stage2.rviz`.
   - **Full Stage 2 E2E (`mode:=real`, `0` `/ground_truth/*` subs, `gt_quarantine_guard` alive):** **PASS** on both **Go2 EDU** (`0.102 m` err, `1.65 cm` near / `1.16 cm` landing RMSE, `40.0 ms` Bird delay, `1.26×` RTF, 0-N contact) and **Go2 X LiDAR-only** (`0.060 m` err, `1.39 cm` near / `0.46 cm` landing RMSE, `40.0 ms` Bird delay, `1.00×` RTF, 0-N contact). Full ROS 2 suite: `35/35` PASS.
-- **Next up — Plan 5 (Stage 3: rough landings & full jump policy), then Plans 6–7:** author one at a time (use the `author-plan` skill) from the design specs, prior lessons, and saved `$DOGBIRD_DATA/real_maps/*.npz` snapshots.
+- **Plan 5 (Stage 3: rough landings & full jump policy) is done** ([plan](docs/plans/2026-11-30-plan-5-rough-landings.md), [lessons](docs/lessons/2026-12-01-plan-5-rough-landings.md), [gate report](docs/experiments/2026-11-30-plan-5-rough-baseline-gate.md)).
+  - **Baseline gate:** `gap_v4` (`17.2%` / `2.2%` at `0.04` / `0.08 m` rough, `83.9%` on real `.npz` maps) and PIE (`0–5%` at `0.40–0.60 m` rough) both failed → trained `rough_v4` with calibrated `map_synthesis.py` (`config/map_synthesis_calibration.yaml`, exact `PolicyRunner` 596-float ABI).
+  - **GPU & parity:** `rubble_patch_size=(1.8, 1.8)` (~5.5× fewer geoms) + `1e-6 m` cell-seam overlap unlocked `2048` envs at `20 cm` (`5.48 GB`, `45.8k steps/s`, 0 crashes; `10 cm` benchmarked 2× slower) and **`0.055 cm`** live CPU–Warp rough-landing parity.
+  - **Measured 3D envelope (`config/jump_envelope.yaml`, 105 cells × 50 trials, calibrated map noise, strict 0-N):** `≥ 90%` up to `0.50 m` (`0.15/0.25 m` drops) on both `0.00 m` and `0.02 m` rough; closed Plan 2's short-gap/deep-drop OOD cells (`0.10–0.30 m` now `90–100%`).
+  - **Rough walker (`walk_rough_v2`):** `10/10` waypoint gate (`0.051 m` err, `0.0047 m/s` hold) and `3/3` rough rubble/step traversal (`4 cm` `4.68 s`, `8 cm` `6.58 s`, `8 cm` step `8.06 s`).
+  - **Stage 3 live `mode:=real` E2E (`stage3_real.launch.py`, `0` `/ground_truth/*` subs):** **PASS** on both **Go2 EDU** (`0.085 m` err, `1.19 cm` landing RMSE, `40 ms` delay, `1.04×` RTF, 0-N) and **Go2 X LiDAR-only** (`0.129 m` err, `0.94 cm` landing RMSE, `40 ms` delay, `1.00×` RTF, 0-N). Full suites: `112/112` training/visibility + `36/36` ROS 2 PASS.
+- **Next up — Plan 6 (Stage 4: survey, planner, refusals, routes, mission), then Plan 7:** author from the design specs, prior lessons, and `config/jump_envelope.yaml` (use `author-plan`).
 - **Renting cloud GPUs** for training is deferred (user decides later); assume the local RTX 3080.
 - **Installed but unused:** Gazebo Harmonic (`gz-harmonic`). `ros-jazzy-ros-gz` is not installed and not needed.
 

@@ -29,7 +29,9 @@ from dogbird_training.jump_rules import (
 )
 from dogbird_training.sim2sim import CpuJumpRunner
 
-SCENE_RE = re.compile(r"gap_w(?P<w>[0-9.]+)_d(?P<d>[0-9.]+)\.xml$")
+SCENE_RE = re.compile(
+    r"gap_w(?P<w>[0-9.]+)_d(?P<d>[0-9.]+)(?:_r(?P<r>[0-9.]+))?(?:_l(?P<l>[0-9.]+))?\.xml$"
+)
 TAKEOFF_LENGTH = 3.0
 TERRAIN_SIZE_Y = 4.0
 ORIGIN = (TAKEOFF_LENGTH - 0.5, TERRAIN_SIZE_Y / 2.0, 0.0)
@@ -52,19 +54,28 @@ def envelope_from_rows(
     policy: str = "",
     min_success_rate: float = SUCCESS_RATE_MIN,
 ) -> dict:
-    """Build the config/jump_envelope.yaml structure from sweep rows."""
-    passing = [
-        {"gap_width": float(r["gap_width"]), "drop": float(r["drop"])}
-        for r in rows
-        if float(r["success_rate"]) >= min_success_rate
-    ]
+    """Build the config/jump_envelope.yaml structure from 2D (gap x drop) or 3D (gap x drop x roughness) rows."""
+    has_rough = any("roughness" in r for r in rows)
+    passing = []
+    for r in rows:
+        if float(r["success_rate"]) >= min_success_rate:
+            entry: dict[str, float] = {"gap_width": float(r["gap_width"]), "drop": float(r["drop"])}
+            if has_rough:
+                entry["roughness"] = float(r.get("roughness", 0.0))
+            passing.append(entry)
+
     drops = sorted({float(r["drop"]) for r in rows})
     max_gap_by_drop: dict[float, float] = {}
     for d in drops:
-        widths = [c["gap_width"] for c in passing if abs(c["drop"] - d) < 1e-6]
+        widths = [
+            c["gap_width"]
+            for c in passing
+            if abs(c["drop"] - d) < 1e-6 and (not has_rough or abs(c["roughness"] - 0.0) < 1e-6)
+        ]
         max_gap_by_drop[d] = max(widths) if widths else 0.0
+
     trials = int(rows[0]["trials"]) if rows else 0
-    return {
+    out: dict = {
         "robot": robot,
         "policy": policy,
         "date": datetime.date.today().isoformat(),
@@ -73,15 +84,37 @@ def envelope_from_rows(
         "cells": passing,
         "max_gap_by_drop": max_gap_by_drop,
     }
+    if has_rough:
+        roughs = sorted({float(r.get("roughness", 0.0)) for r in rows})
+        by_r: dict[float, dict[float, float]] = {}
+        for rv in roughs:
+            by_r[rv] = {}
+            for d in drops:
+                widths = [
+                    c["gap_width"]
+                    for c in passing
+                    if abs(c["drop"] - d) < 1e-6 and abs(c["roughness"] - rv) < 1e-6
+                ]
+                by_r[rv][d] = max(widths) if widths else 0.0
+        out["max_gap_by_drop_and_roughness"] = by_r
+    return out
 
 
-def _run_scene(args: tuple[str, str, int, int]) -> dict:
-    scene_path, onnx_path, trials, seed = args
+def _run_scene(args: tuple[str, str, int, int, str | None]) -> dict:
+    scene_path, onnx_path, trials, seed, map_noise_cfg_path = args
     match = SCENE_RE.search(Path(scene_path).name)
     assert match is not None, scene_path
     w, drop = float(match["w"]), float(match["d"])
+    rough = float(match["r"]) if match["r"] is not None else None
+    far_lip = float(match["l"]) if match["l"] is not None else None
     far_edge_x = TAKEOFF_LENGTH + w
     far_edge_y = TERRAIN_SIZE_Y / 2.0
+
+    map_noise_cfg = None
+    if map_noise_cfg_path:
+        from dogbird_training.map_synthesis import load_map_synthesis_cfg, make_cpu_map_noise_fn
+
+        map_noise_cfg = load_map_synthesis_cfg(map_noise_cfg_path)
 
     runner = CpuJumpRunner(scene_path, onnx_path)
     rng = np.random.default_rng(seed)
@@ -90,7 +123,14 @@ def _run_scene(args: tuple[str, str, int, int]) -> dict:
     successes_pie = 0
     reasons: dict[str, int] = {}
 
-    for _ in range(trials):
+    for trial_idx in range(trials):
+        if map_noise_cfg is not None:
+            runner._map_noise_fn = make_cpu_map_noise_fn(
+                map_noise_cfg,
+                near_edge_x=TAKEOFF_LENGTH,
+                far_edge_x=far_edge_x,
+                seed=seed * 1000 + trial_idx,
+            )
         dx, dy, yaw = trial_start(rng)
         hold_time = float(rng.uniform(0.2, 1.0))
         target_x = far_edge_x + float(rng.uniform(0.35, 0.55))
@@ -184,7 +224,7 @@ def _run_scene(args: tuple[str, str, int, int]) -> dict:
             successes_pie += 1
         reasons[outcome] = reasons.get(outcome, 0) + 1
 
-    return {
+    row = {
         "gap_width": w,
         "drop": drop,
         "trials": trials,
@@ -193,6 +233,11 @@ def _run_scene(args: tuple[str, str, int, int]) -> dict:
         "successes_pie_rule": successes_pie,
         "reasons": reasons,
     }
+    if rough is not None:
+        row["roughness"] = rough
+    if far_lip is not None:
+        row["far_lip"] = far_lip
+    return row
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -203,6 +248,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--trials", type=int, default=50)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--workers", type=int, default=6)
+    parser.add_argument("--map-noise-cfg", type=Path, default=None)
     parser.add_argument("--out", type=Path, default=data_dir / "eval" / "stand_jump_sweep.csv")
     parser.add_argument("--envelope-out", type=Path, default=None)
     args = parser.parse_args(argv)
@@ -211,16 +257,22 @@ def main(argv: list[str] | None = None) -> None:
     if not scenes:
         raise SystemExit(f"no gap scenes in {args.scenes}")
 
-    jobs = [(str(p), str(args.onnx), args.trials, args.seed + i) for i, p in enumerate(scenes)]
+    noise_path = str(args.map_noise_cfg) if args.map_noise_cfg is not None else None
+    jobs = [(str(p), str(args.onnx), args.trials, args.seed + i, noise_path) for i, p in enumerate(scenes)]
     if args.workers <= 1:
         rows = [_run_scene(j) for j in jobs]
     else:
         with mp.get_context("spawn").Pool(args.workers) as pool:
             rows = pool.map(_run_scene, jobs)
-    rows.sort(key=lambda r: (r["gap_width"], r["drop"]))
+    has_rough = any("roughness" in r for r in rows)
+    rows.sort(key=lambda r: (r.get("roughness", 0.0), r["gap_width"], r["drop"]))
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    fields = ["gap_width", "drop", "trials", "successes", "success_rate", "successes_pie_rule", "reasons"]
+    fields = (
+        ["gap_width", "drop", "roughness", "trials", "successes", "success_rate", "successes_pie_rule", "reasons"]
+        if has_rough
+        else ["gap_width", "drop", "trials", "successes", "success_rate", "successes_pie_rule", "reasons"]
+    )
     with args.out.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fields)
         writer.writeheader()
@@ -234,8 +286,9 @@ def main(argv: list[str] | None = None) -> None:
         print(f"wrote {args.envelope_out}")
 
     for r in rows:
+        r_tag = f" r={r['roughness']:.2f}" if has_rough else ""
         print(
-            f"w={r['gap_width']:.2f} d={r['drop']:.2f} "
+            f"w={r['gap_width']:.2f} d={r['drop']:.2f}{r_tag} "
             f"succ={r['successes']}/{r['trials']} ({r['success_rate']:.0%}) "
             f"pie_rule={r['successes_pie_rule']}/{r['trials']} {format_reasons(r['reasons'])}"
         )

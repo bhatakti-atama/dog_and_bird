@@ -46,6 +46,7 @@ Success means **both** of these:
 
   - a **LiDAR-only run** (depth camera off, no foot force input), to show the result also holds on a Go2 X ([Sensors](13-sensors.md)).
   - refusal behaviour at the envelope edge.
+  - **hardware-safety telemetry (Plan 7):** peak per-foot landing ground-reaction force (GRF, in N and body-weight multiples), peak joint torque/velocity utilisation against `config/robots/go2_edu.yaml`, and peak total mechanical power (`∑ |τ_i · ω_i|` vs Go2's 3000 W ceiling) to verify jumps remain physically survivable for real Go2 limbs and gearboxes.
 
 **Jump success** *(my call)* means all of these:
 - the Dog lands upright,

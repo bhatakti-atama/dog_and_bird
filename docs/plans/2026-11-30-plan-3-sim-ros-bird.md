@@ -1,6 +1,6 @@
 # Plan 3 of 7: Stage 1 — Simulator Node, ROS Plumbing, and Bird Companion Flight
 
-> **Status: EXECUTED & VERIFIED (2026-11-30)** on branch `plan-3/sim-ros-bird`. All 8 tasks completed; full `ros2_ws` test suite (13/13) and live Stage 1 E2E ORACLE demo passed. See [Plan 3 lessons](../lessons/2026-11-30-plan-3-sim-ros-bird.md) and [Stage 1 verification media](../media/2026-11-30_plan-3-stage1-oracle/README.md).
+> **Status: EXECUTED, REVIEWED & MERGED INTO `main` (2026-11-30, `72bb80d`).** All 8 tasks completed; full `ros2_ws` test suite (13/13) and live Stage 1 E2E ORACLE demo passed. See [Plan 3 lessons](../lessons/2026-11-30-plan-3-sim-ros-bird.md) and [Stage 1 verification media](../media/2026-11-30_plan-3-stage1-oracle/README.md).
 
 > **For Antigravity:** Use the `.agents/skills/execute-plan` skill (with `update_steps`, `invoke_subagent`, and `.agents/runs/`) to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

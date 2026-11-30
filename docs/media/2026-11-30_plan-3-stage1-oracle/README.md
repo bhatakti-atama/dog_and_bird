@@ -1,7 +1,7 @@
 # Plan 3 Stage 1: End-to-End ORACLE Demo Verification Record
 
 - **Date:** 2026-11-30
-- **Branch:** `plan-3/sim-ros-bird`
+- **Branch / Commit:** `main` (`72bb80d`, squash-merged from `plan-3/sim-ros-bird`)
 - **Mode:** **`ORACLE`** (development stand-ins `oracle_dog_pose` and `oracle_map`; **NOT** project evidence)
 - **Verdict:** **PASS**
 

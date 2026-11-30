@@ -16,18 +16,21 @@ Workspace instructions and project context for Antigravity when working in **Dog
 
 ## Current state & active work
 
-Plan 1 (training foundations) is implemented in `training/`, a Python 3.11 `uv` project outside ROS. There is no ROS workspace yet. Setup and measured results are in [training/README.md](training/README.md).
+- **Training (`training/`):** Python 3.11 `uv` project outside ROS (mjlab 1.6.0 / MuJoCo 3.11.0 / MuJoCo Warp). Setup and measured results are in [training/README.md](training/README.md).
+- **ROS 2 workspace (`ros2_ws/`):** Native ROS 2 Jazzy workspace (`dog_bird_interfaces`, `dog_bird_sim`, `dog_bird_planner`, `dog_bird_bringup`) linking pinned MuJoCo 3.11.0 + ONNX Runtime 1.22.0 under `$DOGBIRD_DATA/deps/`.
 
 ```bash
-cd training && uv sync                     # create or update training/.venv
+# Training tests (from training/)
 uv run pytest -v                           # full suite (needs RTX 3080 for GPU tests)
 uv run pytest -v -m "not gpu"              # skip tests that need the GPU
-uv run pytest tests/test_terrains.py::test_same_seed_same_terrain -v   # single test
+
+# ROS 2 build & tests (from ros2_ws/)
+source /opt/ros/jazzy/setup.bash && colcon build && colcon test && colcon test-result --verbose
 ```
 
 `parkour_mjlab` (the PIE baseline) uses its own environment, `training/third_party/parkour_mjlab/.venv`. Run its scripts with `MUJOCO_GL=egl`.
 
-### Status and next steps (as of 2026-11-28, evening)
+### Status and next steps (as of 2026-11-30)
 
 - **Design:** approved and committed on branch `design/bird-guided-blind-jump`. `main` was created from the design branch's tip, and feature branches **squash-merge** into `main` to keep git history clean. The original Gazebo-based project plan was superseded by `README.md` (details in the spec).
 - **Delivery sequence (seven plans across six demoable stages, riskiest first):** see [14-delivery-stages.md](docs/specs/2026-11-27-bird-guided-blind-jump/14-delivery-stages.md):
@@ -51,9 +54,8 @@ uv run pytest tests/test_terrains.py::test_same_seed_same_terrain -v   # single 
 - **Plan 3 is done** ([plan](docs/plans/2026-11-30-plan-3-sim-ros-bird.md), [lessons](docs/lessons/2026-11-30-plan-3-sim-ros-bird.md)), merged into `main`.
   - **Walking policy:** PIE failed the Plan 3 Task 1 gate (`2/10` waypoint, `0/6` omnidirectional suite). Trained `DogBird-GO2-Walk` (`walk_v1`) with real DC-motor limits: **10/10** waypoint gate (`0.062 m` err, `0.025 m/s` hold) and **6/6** nav suite (`0.15 ms/step`).
   - **ROS 2 workspace (`ros2_ws/`):** `dog_bird_interfaces`, `dog_bird_sim` (C++ MuJoCo 3.11.0 + ONNX Runtime 1.22.0 + dedicated 15 Hz EGL camera renderer + 200 Hz Bird PID), `dog_bird_planner` (`dog_commander`, `bird_flight`), `dog_bird_bringup` (`oracle_dog_pose`, `oracle_map`, `gt_quarantine_guard`, `stage1_sim.launch.py`, `stage1.rviz`).
-  - **Stage 1 E2E ORACLE verification:** **PASS** — Dog walked 1.5 m to take-off, froze oracle map, cleared 0.50 m / 0.15 m gap with **0 trunk/knee contact** (`0.088 m` target err, 2 s hold), Bird tracked at `0.113 m` buddy err (`z = 1.50 m`), `1.02×` RTF with all 4 EGL cameras live (`14.8 Hz`), `0` quarantine violations.
-- **Plans 4–7** are authored one at a time (use the `author-plan` skill) from the design specs, prior lessons, and measured baselines.
-- **After Plan 2:** decide from its measured jump envelope whether Go2 is enough, whether to shrink the scene, or whether to evaluate As2 — before starting Stage 1.
+  - **Stage 1 E2E ORACLE verification:** **PASS** — Dog walked 1.5 m to take-off, froze oracle map, cleared 0.50 m / 0.15 m gap with **0 trunk/knee contact** (`0.073 m` target err, 2 s hold), Bird tracked at `0.210 m` buddy err (`z = 1.49 m`), `1.02×` RTF with all 4 EGL cameras live (`15.5 Hz`), `0` quarantine violations, `13/13` ROS tests passed.
+- **Next up — Plans 4–7:** author one at a time (use the `author-plan` skill) from the design specs, prior lessons, and measured baselines. Plan 4 (Stage 2: perception & fusion) is next.
 - **Renting cloud GPUs** for training is deferred (user decides later); assume the local RTX 3080.
 - **Installed but unused:** Gazebo Harmonic (`gz-harmonic`). `ros-jazzy-ros-gz` is not installed and not needed.
 

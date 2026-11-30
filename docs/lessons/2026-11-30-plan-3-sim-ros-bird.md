@@ -1,7 +1,7 @@
 # Plan 3 lessons: Stage 1 — Simulator node, ROS 2 plumbing, and Bird companion flight
 
 - **Date:** 2026-11-30
-- **Branch:** `plan-3/sim-ros-bird`
+- **Branch:** `plan-3/sim-ros-bird` (reviewed and squash-merged into `main` at `72bb80d`)
 - **Plan:** [Plan 3](../plans/2026-11-30-plan-3-sim-ros-bird.md)
 - **Verification media:** [docs/media/2026-11-30_plan-3-walk-v1/](../media/2026-11-30_plan-3-walk-v1/README.md) (`walk_v1`) and [docs/media/2026-11-30_plan-3-stage1-oracle/](../media/2026-11-30_plan-3-stage1-oracle/README.md) (Stage 1 live E2E **ORACLE** demo)
 
@@ -16,9 +16,9 @@ Plan 3 retired Stage 1's integration risk: **both robots (Go2 EDU + Skydio X2) a
 | 3. ROS 2 workspace & `dog_bird_interfaces` | `ros2_ws/` initialized; MuJoCo 3.11.0 C SDK installed under `$DOGBIRD_DATA/deps/`; ONNX Runtime 1.22.0 linked from vendored `unitree_rl_mjlab`; `Jump.action` and `RouteDecision.msg` built. |
 | 4. Combined Dog + Bird + Gap scene | Menagerie `skydio_x2` vendored (Apache-2.0) with `gimbal_rgb` and `stereo_depth`; combined `stage1_gap_050.xml` built and validated against `config/robots/go2_edu.yaml`. |
 | 5. C++ `dog_bird_sim` core | `rclcpp_components` simulator node (`dt=0.005 s`, 50 Hz lockstep ONNX walk+jump runner, 200 Hz Bird PID + VIO drift noise, `/sim/reset`). All 4 gtests PASS, including C++ 0-N jump & < 2 cm GridMap-vs-raycast parity. |
-| 6. Dedicated EGL renderer thread | Separate EGL thread publishing Bird RGB/Depth + Dog RGB/Depth + `CameraInfo` at `14.8 Hz` with **`1.02×` real-time factor** (zero physics blocking). |
+| 6. Dedicated EGL renderer thread | Separate EGL thread publishing Bird RGB/Depth + Dog RGB/Depth + `CameraInfo` at `15.5 Hz` with **`1.02×` real-time factor** (zero physics blocking). |
 | 7. Oracle stand-ins, quarantine, commander, Bird flight | `oracle_dog_pose`, `oracle_map`, `gt_quarantine_guard` (tested in both `oracle` and `real` modes), `dog_commander` (`/dog/jump`), and `bird_flight` built and unit-tested. |
-| 8. Stage 1 live E2E ORACLE demo | Full walk (1.5 m) → freeze map → 0.50 m standing jump → 2 s hold **PASSED** (`0.088 m` target err, **0 trunk/knee contact**, Bird `0.113 m` buddy err at `z = 1.50 m`, `0` quarantine violations, `1.02×` RTF). |
+| 8. Stage 1 live E2E ORACLE demo | Full walk (1.5 m) → freeze map → 0.50 m standing jump → 2 s hold **PASSED** (`0.073 m` target err, **0 trunk/knee contact**, Bird `0.210 m` buddy err at `z = 1.49 m`, `0` quarantine violations, `1.02×` RTF, `634 KB` GIF). |
 
 ## 2. What we learned
 
@@ -32,6 +32,10 @@ Plan 3 retired Stage 1's integration risk: **both robots (Go2 EDU + Skydio X2) a
    The 9th argument (`mjtNum* normal`) is new in MuJoCo 3.11 (pass `nullptr` when unused).
 5. **Same-stage fine-tuning of a converged PPO critic (`gap_v5`) needs care:**
    Overnight `gap_v5` collapsed because exposing a converged critic to uncapped short-gap/deep-drop cells spiked value loss to `10¹²`. Keep `gap_v4` for Stage 1–2 and design Plan 5's rough-landing fine-tuning with critic warm-up / value clipping.
+6. **Call `mj_camlight` after `mj_kinematics` in offscreen EGL rendering:**
+   `mj_kinematics` alone does not update `cam_xpos`/`cam_xmat`, causing all fixed cameras to render from `(0, 0, 0)`. Calling `mj_camlight(model_, rdata)` fixed Bird and Dog camera framing immediately.
+7. **Never silently fall back to ground-truth raycasts at runtime:**
+   Fresh-eyes review caught that `PolicyRunner::sample_height_grid` could fall back to `mj_ray` if `/dog/jump_cmd` arrived before `/dog/jump_map`. Fixed to fill unknown (`1.0`) whenever `use_raycast_fallback == false` and no frozen map is present, and synchronized `PolicyRunner` mode/contact state under `cmd_mutex_`.
 
 ## 3. Open items for Plan 4 (Stage 2: Real eyes — perception & fusion)
 

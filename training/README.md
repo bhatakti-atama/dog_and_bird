@@ -283,15 +283,8 @@ Tested `parkour_mjlab` PIE first against the Plan 3 Task 1 gate (walk 1.5 m to a
 
 ## Open items for later plans
 
-- **Edge-strike parity (before Plan 3 relies on parity):** the final review probed the base
-  starting 0.35 m before the landing edge at 2 m/s. CPU and Warp diverged by 25.4 cm
-  (difficulty 0.5) and 8.9 cm (difficulty 1.0), with hip, thigh and calf contacts on the edge.
-  Both tumble into the pit, so this may be chaotic amplification rather than Warp's
-  single-contact CYLINDER-BOX limit; the review couldn't tell which. Add a controlled
-  single-strike case that compares a short trajectory window, not only the settled endpoint.
-- **Smoke-task terrain layout (Plan 2):** `DogBird-GO2-GapSmoke` has no terrain border, and its
-  6 rows sit end to end along x. Each landing runs into the next row's take-off face, a step up
-  of up to 0.4 m. Set `border_width` and design the layout before training jumps.
+- **Resolved in Plan 3 (Task 2):** *Edge-strike parity* — added `test_edge_strike_short_window_parity` (0.25 s controlled horizontal impact window in `tests/test_physics_parity.py`); CPU and Warp agree within `< 2 cm` (`PASS`).
+- **Resolved in Plan 2:** *Smoke-task terrain layout* — `StandJump` terrains set `border_width = 2.0` and clean sub-terrain separation.
 
 - **Intermittent Warp crash, worked around:** on 10 cm cells, about 1 run in 4 died with "Warp
   CUDA error 700: an illegal memory access", inside the ray-cast sensor's BVH code (`_ray_bvh`,

@@ -42,12 +42,16 @@ Stop immediately and report to the user (never loosen limits or tolerances) if:
 - Training physics (MuJoCo Warp) and demo/eval physics (CPU MuJoCo) disagree by more than **2 cm**.
 - Never run two GPU training jobs at once or run training while a live simulator demo is running.
 
-## 5. Plan completion checklist
+## 5. Plan completion & pre-merge documentation gate
 
-Before declaring a plan finished:
+Before squash-merging any completed plan branch into `main` (never merge with stale docs):
 1. Run the **full test suite** at the branch tip and record the real output.
-2. Render review media (< 1 MB per video) into `docs/media/<date>_<feature>_<commit>/` with a `README.md` verification record (commit SHA, full test result, what to look for, PASS/FAIL verdict, regeneration command).
-3. Write `docs/lessons/<date>-<plan-slug>.md` (summary, what we learned, problems hit, actions for later plans, open questions, decisions on record).
-4. Mark the plan status executed in `docs/plans/...`, and update `README.md` (progress table) and `AGENTS.md` (status and next steps).
-5. When merging a completed plan branch into `main`, always **squash-merge** (`git merge --squash <branch>`) to keep `main` history clean and linear.
-6. After merging into `main`, update the root `README.md` with current progress (what is built and verified so far) and refresh its embedded showcase media/GIF if new visual results were produced.
+2. Run a **fresh-eyes subagent review** (`research`) on `git diff main..HEAD` and resolve all critical/important findings.
+3. Render review media (**< 1 MB** per video/GIF) into `docs/media/<date>_<feature>_<commit>/` with a `README.md` verification record (commit SHA, actual file sizes, full test result, what to look for, PASS/FAIL verdict, regeneration command).
+4. **Pre-merge doc sync audit** — read and update **every** affected doc before committing the squash-merge:
+   - `docs/lessons/<date>-<plan-slug>.md`: summary, final measured numbers, what we learned (including review fixes), problems hit, and open items for the next plan.
+   - `docs/plans/<date>-plan-N-<slug>.md`: mark status executed/reviewed/merged with commit reference.
+   - `training/README.md`: record any new baselines/training runs and mark resolved open items closed.
+   - `AGENTS.md`: update **Current state & active work** (workspace layout, build/test commands, date, completed plan metrics, and next-up plan — remove any superseded "not built yet" or "after Plan N-1" notes).
+   - `README.md`: update the progress summary, stage table, doc links, run instructions, and embedded showcase media/GIF.
+5. **Squash-merge** into `main` (`git merge --squash <branch>`) so `main` stays clean and linear, then verify `git status` is clean and `git diff HEAD~1 --stat` includes the updated docs.

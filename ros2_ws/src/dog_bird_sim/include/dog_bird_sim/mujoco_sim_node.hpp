@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -61,6 +62,8 @@ class MujocoSimNode : public rclcpp::Node {
   double render_hz_{15.0};
   double lidar_hz_{11.0};
   std::string eval_summary_path_;
+  std::string render_trace_path_;
+  std::ofstream render_trace_ofs_;
 
   // MuJoCo state
   mjModel* model_{nullptr};

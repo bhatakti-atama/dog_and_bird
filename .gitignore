@@ -47,6 +47,7 @@ wandb/
 *.mcap
 *.bag
 rosbag2_*/
+showcase_reels/
 MUJOCO_LOG.TXT
 
 # --- Local settings, secrets, agent scratch ---

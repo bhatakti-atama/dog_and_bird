@@ -295,6 +295,7 @@ Tested `parkour_mjlab` PIE first against the Plan 3 Task 1 gate (walk 1.5 m to a
 
 ## Open items for later plans
 
+- **Resolved in Plan 7a/7b (Stage 5 Milestone 1 proof):** Evaluated `rough_v4` vs `Bird-only`, `Dog-only`, and `parkour_mjlab` PIE on `N = 100` randomized rough drop-down worlds (`81.0%` Fused vs `0.0%` Bird-only / `0.0%` Dog-only / `0.0%` PIE; median GRF `3.67 BW`, max power `2769 W < 3000 W`) and `N = 30` live ROS 2 `mode:=real` episodes (`80.0%` Go2 EDU, `60.0%` Go2 X LiDAR-only, `0/30` GT violations, max `2518 W`); full report in `docs/experiments/2026-12-03-stage5-evidence-report.md`.
 - **Resolved in Plan 5:** *Ray probes at cell seams* — added `1e-6 m` cell overlap in `terrains.py` (`0.055 cm` live rough CPU–Warp parity). *Constraint reservation & rough-terrain VRAM* — `rubble_patch_size = (1.8, 1.8)` + `njmax = 300, nconmax = 24` fits `2048` envs at `5.48 GB`. *Rough-terrain walker* — trained `walk_rough_v2`.
 - **Resolved in Plan 3 (Task 2):** *Edge-strike parity* — added `test_edge_strike_short_window_parity` (0.25 s controlled horizontal impact window in `tests/test_physics_parity.py`); CPU and Warp agree within `< 2 cm` (`PASS`).
 - **Resolved in Plan 2:** *Smoke-task terrain layout* — `StandJump` terrains set `border_width = 2.0` and clean sub-terrain separation.

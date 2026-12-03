@@ -1,6 +1,9 @@
 """Mechanical ground-truth quarantine guard tests (real mode & oracle mode)."""
 
+import subprocess
+import sys
 import time
+from pathlib import Path
 import rclpy
 from rclpy.node import Node
 from nav_msgs.msg import Odometry
@@ -50,3 +53,28 @@ def test_gt_quarantine_blocks_non_oracle_node():
         guard.destroy_node()
         rogue.destroy_node()
         rclpy.shutdown()
+
+
+def test_e2e_batch_harness_refuses_oracle_mode(tmp_path):
+    """Stage 5 E2E batch harness must exit non-zero on --mode oracle without launching ROS."""
+    script = Path(__file__).resolve().parents[1] / "scripts" / "eval_stage5_e2e_batch.py"
+    res = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--mode",
+            "oracle",
+            "--num-edu",
+            "1",
+            "--num-go2x",
+            "0",
+            "--out-dir",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode != 0, f"Expected non-zero exit for --mode oracle, got 0: {res.stdout}"
+    combined = (res.stdout + "\n" + res.stderr).lower()
+    assert "oracle" in combined or "real" in combined, f"Expected oracle rejection message, got: {combined}"

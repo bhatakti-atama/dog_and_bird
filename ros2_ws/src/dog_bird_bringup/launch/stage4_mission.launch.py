@@ -55,6 +55,7 @@ def generate_launch_description() -> LaunchDescription:
     record_tag = LaunchConfiguration("record_tag")
     map_output_dir = LaunchConfiguration("map_output_dir")
     eval_summary_path = LaunchConfiguration("eval_summary_path")
+    render_trace_path = LaunchConfiguration("render_trace_path")
     scene_xml = LaunchConfiguration("scene_xml")
     mission_yaml = LaunchConfiguration("mission_yaml")
     envelope_yaml = LaunchConfiguration("envelope_yaml")
@@ -77,6 +78,7 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument("record_tag", default_value="stage4_edu"),
         DeclareLaunchArgument("map_output_dir", default_value=default_map_dir),
         DeclareLaunchArgument("eval_summary_path", default_value=""),
+        DeclareLaunchArgument("render_trace_path", default_value=""),
         DeclareLaunchArgument("scene_xml", default_value=default_scene),
         DeclareLaunchArgument("mission_yaml", default_value=default_mission),
         DeclareLaunchArgument("envelope_yaml", default_value=default_envelope),
@@ -106,6 +108,7 @@ def generate_launch_description() -> LaunchDescription:
                 "bird_init_y": 0.0,
                 "bird_init_z": 1.8,
                 "eval_summary_path": eval_summary_path,
+                "render_trace_path": render_trace_path,
             }],
         ),
         Node(

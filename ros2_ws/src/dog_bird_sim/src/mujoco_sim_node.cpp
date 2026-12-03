@@ -49,6 +49,10 @@ MujocoSimNode::MujocoSimNode(const rclcpp::NodeOptions& options)
   render_hz_ = declare_parameter<double>("render_hz", 15.0);
   lidar_hz_ = declare_parameter<double>("lidar_hz", 11.0);
   eval_summary_path_ = declare_parameter<std::string>("eval_summary_path", "");
+  render_trace_path_ = declare_parameter<std::string>("render_trace_path", "");
+  if (!render_trace_path_.empty()) {
+    render_trace_ofs_.open(render_trace_path_, std::ios::binary | std::ios::trunc);
+  }
 
   if (scene_xml_.empty() || robot_config_yaml_.empty()) {
     throw std::runtime_error("MujocoSimNode requires scene_xml and robot_config_yaml parameters");
@@ -183,6 +187,10 @@ MujocoSimNode::MujocoSimNode(const rclcpp::NodeOptions& options)
 MujocoSimNode::~MujocoSimNode() {
   running_.store(false);
   if (physics_thread_.joinable()) physics_thread_.join();
+  if (render_trace_ofs_.is_open()) {
+    render_trace_ofs_.flush();
+    render_trace_ofs_.close();
+  }
   if (!eval_summary_path_.empty() && data_ && model_) {
     std::ofstream ofs(eval_summary_path_);
     if (ofs) {
@@ -315,6 +323,12 @@ void MujocoSimNode::physics_loop() {
 
 void MujocoSimNode::publish_state() {
   const double sim_t = data_->time;
+  if (render_trace_ofs_.is_open() && model_ && data_) {
+    render_trace_ofs_.write(reinterpret_cast<const char*>(&sim_t), sizeof(double));
+    render_trace_ofs_.write(
+        reinterpret_cast<const char*>(data_->qpos),
+        static_cast<std::streamsize>(model_->nq) * static_cast<std::streamsize>(sizeof(double)));
+  }
   const int32_t sec = static_cast<int32_t>(std::floor(sim_t));
   const uint32_t nsec = static_cast<uint32_t>((sim_t - sec) * 1e9);
 

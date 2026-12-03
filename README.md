@@ -86,7 +86,7 @@ What is built and verified so far:
 **After this milestone:**
 - **Policy fine-tuning & higher-tier GPU training:** Fine-tuning the standing/rough jump and walking policies (optionally scaling up on a higher-tier cloud GPU) to widen the rough-landing envelope and tighten Go2 X LiDAR-only reliability.
 - **Richer environments for training & rendering:** Upgraded visual environments (textured canyon/rubble meshes, lighting, varied obstacle/occluder geometry) used consistently across both training and high-resolution multi-camera rendering (`record_showcase_reels.py` / `render_showcase_reels.py`).
-- **Running jumps & stretch goals:** Dynamic run-up jumps (`0.8–1.0 m` gaps and high far-side occluders), an upward step-up finale onto a higher ledge, and more expressive Bird companion flight.
+- **Running locomotion, running jumps & upward ledges:** Fast running locomotion, dynamic run-up jumps across wider gaps (`0.8–1.0 m`) and onto **upward ledges** (step-up jumps and high far-side occluders), plus more expressive Bird companion flight.
 
 **Out of scope for now:** vision-language models (too heavy for the local PC), PX4 flight software, and real hardware.
 

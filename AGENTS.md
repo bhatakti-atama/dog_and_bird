@@ -85,7 +85,7 @@ source /opt/ros/jazzy/setup.bash && colcon build && colcon test && colcon test-r
 - **Next up (Post-Milestone 1 / Milestone 2):**
   - **Policy fine-tuning & higher-tier GPU training:** Fine-tune jump/walk policies (potentially on a higher-tier cloud GPU) for wider rough-landing margins and stronger Go2 X LiDAR-only performance.
   - **Richer environments for training & rendering:** Build higher-fidelity, better-rendered terrain/canyon environments shared across both training and visual rendering.
-  - **Running jumps & stretch goals:** Dynamic run-up jumps (`0.8–1.0 m` gaps and high far-side occluders), step-up finale, and expressive Bird companion flight.
+  - **Running locomotion, running jumps & upward ledges:** Fast running locomotion and dynamic run-up jumps across wider gaps (`0.8–1.0 m`), high far-side occluders, and onto **upward ledges** (step-up jumps), plus expressive Bird companion flight.
 - **Higher-tier / cloud GPUs:** Now actively on the table for the upcoming fine-tuning & richer-environment phase (local RTX 3080 remains the default for day-to-day dev and live ROS 2 simulation).
 - **Installed but unused:** Gazebo Harmonic (`gz-harmonic`). `ros-jazzy-ros-gz` is not installed and not needed.
 

@@ -10,7 +10,7 @@ from dog_bird_planner.bird_flight import (
     compute_scout_landing_cmd,
     compute_survey_cmd,
 )
-from dog_bird_planner.dog_commander import check_map_readiness, compute_walk_twist
+from dog_bird_planner.dog_commander import align_map_z_datum, check_map_readiness, compute_walk_twist
 
 
 def _make_grid_map(fill_near: bool, fill_land: bool, var_val: float = 0.001) -> GridMap:
@@ -154,6 +154,48 @@ def test_rotated_jump_heading_roi_and_scout():
     assert ready, stats
     assert stats["near_cov"] >= 0.95
     assert stats["land_cov"] >= 0.95
+
+
+def test_z_datum_alignment_cancels_bird_z_drift():
+    # Build a fused map shifted down by -0.045 m (simulating Bird VIO z-drift).
+    msg = _make_grid_map(True, True, var_val=0.001)
+    elev = list(msg.data[0].data)
+    for i, v in enumerate(elev):
+        if math.isfinite(v):
+            elev[i] = v - 0.045
+    msg.data[0].data = elev
+
+    aligned = align_map_z_datum(msg, (3.70, 2.0))
+    rows = int(aligned.data[0].layout.dim[1].size)
+    res = float(aligned.info.resolution)
+    cx, cy = float(aligned.info.pose.position.x), float(aligned.info.pose.position.y)
+    lx, ly = float(aligned.info.length_x), float(aligned.info.length_y)
+
+    def _lookup(wx: float, wy: float) -> float:
+        r = int(math.floor(((cx + 0.5 * lx) - wx) / res))
+        c = int(math.floor(((cy + 0.5 * ly) - wy) / res))
+        return float(aligned.data[0].data[c * rows + r])
+
+    # Takeoff plateau aligned back to 0.000 m, landing preserves relative -0.150 m drop.
+    assert math.isclose(_lookup(3.70, 2.0), 0.0, abs_tol=1e-4)
+    assert math.isclose(_lookup(4.95, 2.0), -0.15, abs_tol=1e-4)
+
+    # Deadband (< 0.04 m) leaves clean maps untouched.
+    msg_small = _make_grid_map(True, True, var_val=0.001)
+    msg_small.data[0].data = [(v - 0.02) if math.isfinite(v) else v for v in msg_small.data[0].data]
+    unchanged = align_map_z_datum(msg_small, (3.70, 2.0))
+    assert unchanged is msg_small
+
+    # With `source` layer present, Dog-only cells (source=1.0) at -0.06 m do not trigger a shift when
+    # Bird-only cells (source=2.0) are absent or within deadband.
+    msg_src = _make_grid_map(True, True, var_val=0.001)
+    msg_src.layers.append("source")
+    src_arr = Float32MultiArray()
+    src_arr.layout = msg_src.data[0].layout
+    src_arr.data = [1.0 if math.isfinite(v) else float("nan") for v in msg_src.data[0].data]
+    msg_src.data.append(src_arr)
+    msg_src.data[0].data = [(v - 0.06) if math.isfinite(v) else v for v in msg_src.data[0].data]
+    assert align_map_z_datum(msg_src, (3.70, 2.0)) is msg_src
 
 
 def test_survey_cmd_climbs_and_clamps_velocity():

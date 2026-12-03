@@ -26,6 +26,20 @@ from dogbird_training.tasks.stand_jump import (
 )
 
 
+GO2_BODY_WEIGHT_N = 15.0 * 9.81  # 147.15 N (Unitree Go2 EDU ~15 kg with battery)
+
+
+@dataclass
+class SafetyTelemetry:
+    """Peak Go2 hardware-safety telemetry recorded across an episode."""
+
+    peak_foot_grf_n: float = 0.0
+    peak_foot_grf_bw: float = 0.0
+    peak_torque_pct: float = 0.0
+    peak_vel_pct: float = 0.0
+    peak_power_w: float = 0.0
+
+
 def dc_motor_torque(
     q: np.ndarray,
     qd: np.ndarray,
@@ -167,6 +181,7 @@ class CpuJumpRunner:
             mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_GEOM, f"{s}_foot_collision")
             for s in ("FL", "FR", "RL", "RR")
         ]
+        self._foot_geom_to_idx = {gid: idx for idx, gid in enumerate(self._foot_geom_ids) if gid >= 0}
         self._failure_geom_ids = {
             gid
             for gid in range(self.model.ngeom)
@@ -234,6 +249,7 @@ class CpuJumpRunner:
         self.last_action = np.zeros(len(self.joint_names), dtype=np.float64)
         self.step_count = 0
         self.had_failure_contact = False
+        self.safety_telemetry = SafetyTelemetry()
         self.spawn_pos = np.zeros(3, dtype=np.float64)
         self._frozen_map: FrozenMapGrid | None = (
             FrozenMapGrid.from_npz(frozen_map_npz) if frozen_map_npz is not None else None
@@ -274,6 +290,7 @@ class CpuJumpRunner:
         self.last_action = np.zeros(len(self.joint_names), dtype=np.float64)
         self.step_count = 0
         self.had_failure_contact = False
+        self.safety_telemetry = SafetyTelemetry()
         self.spawn_pos = self.data.qpos[:3].copy()
         return self.observation()
 
@@ -379,6 +396,40 @@ class CpuJumpRunner:
             ):
                 self.had_failure_contact = True
 
+    def foot_grf_n(self) -> np.ndarray:
+        """(4,) per-foot ground-reaction force magnitude in Newtons [FL, FR, RL, RR]."""
+        grf = np.zeros(4, dtype=np.float64)
+        geom_body = self.model.geom_bodyid
+        cforce = np.zeros(6, dtype=np.float64)
+        for i in range(self.data.ncon):
+            g1 = int(self.data.contact.geom1[i])
+            g2 = int(self.data.contact.geom2[i])
+            foot_idx = -1
+            if g1 in self._foot_geom_to_idx and geom_body[g2] == self._terrain_body_id:
+                foot_idx = self._foot_geom_to_idx[g1]
+            elif g2 in self._foot_geom_to_idx and geom_body[g1] == self._terrain_body_id:
+                foot_idx = self._foot_geom_to_idx[g2]
+            if foot_idx >= 0:
+                mujoco.mj_contactForce(self.model, self.data, i, cforce)
+                grf[foot_idx] += float(math.sqrt(cforce[0] ** 2 + cforce[1] ** 2 + cforce[2] ** 2))
+        return grf
+
+    def _update_safety_telemetry(self, tau: np.ndarray, qd: np.ndarray) -> None:
+        torque_pct = float(np.max(np.abs(tau) / self._effort_lim) * 100.0)
+        vel_pct = float(np.max(np.abs(qd) / self._vel_lim) * 100.0)
+        power_w = float(np.sum(np.abs(tau * qd)))
+        peak_foot = float(np.max(self.foot_grf_n()))
+        tel = self.safety_telemetry
+        if peak_foot > tel.peak_foot_grf_n:
+            tel.peak_foot_grf_n = peak_foot
+            tel.peak_foot_grf_bw = peak_foot / GO2_BODY_WEIGHT_N
+        if torque_pct > tel.peak_torque_pct:
+            tel.peak_torque_pct = torque_pct
+        if vel_pct > tel.peak_vel_pct:
+            tel.peak_vel_pct = vel_pct
+        if power_w > tel.peak_power_w:
+            tel.peak_power_w = power_w
+
     def feet_in_contact(self) -> np.ndarray:
         """Boolean (4,) array [FL, FR, RL, RR] of foot geoms touching the terrain."""
         down = np.zeros(4, dtype=bool)
@@ -415,11 +466,13 @@ class CpuJumpRunner:
         for _ in range(self.decimation):
             q = self.data.qpos[self._jnt_qpos_adr_arr][self._act_jnt_idx]
             qd = self.data.qvel[self._jnt_dof_adr_arr][self._act_jnt_idx]
-            self.data.ctrl[:] = dc_motor_torque(
+            tau = dc_motor_torque(
                 q, qd, q_target_act, self._kp, self._kd, self._effort_lim, self._vel_lim, self._sat_effort
             )
+            self.data.ctrl[:] = tau
             mujoco.mj_step(self.model, self.data)
             self._check_contacts()
+            self._update_safety_telemetry(tau, qd)
 
         # Refresh kinematics & velocity sensors (imu_ang_vel) at the post-step state, matching mjlab.
         mujoco.mj_forward(self.model, self.data)

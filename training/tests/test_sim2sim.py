@@ -11,7 +11,7 @@ import pytest
 import torch
 
 from dogbird_training.scene_export import export_gap_scene
-from dogbird_training.sim2sim import CpuJumpRunner, dc_motor_torque
+from dogbird_training.sim2sim import CpuJumpRunner, SafetyTelemetry, dc_motor_torque
 
 _DOGBIRD_DATA = Path(os.environ.get("DOGBIRD_DATA", Path.home() / "dogbird_data"))
 GAP_V4_DIR = _DOGBIRD_DATA / "logs/rsl_rl/go2_stand_jump/gap_v4/2026-11-29_18-23-24_seg0"
@@ -178,3 +178,37 @@ def test_cpu_obs_and_trajectory_match_warp(tmp_path):
         assert max_pos_diff < 0.02, f"STOP POINT: CPU vs Warp trajectory diverged by {max_pos_diff * 100:.2f} cm (> 2 cm)"
     finally:
         env.close()
+
+
+def test_hardware_safety_telemetry_grf_and_power(tmp_path):
+    """Standing Go2 records ~1.0 BW total GRF (~0.25 BW/foot); drop landing records >1.0 BW peak foot GRF & power > 0."""
+    onnx = GAP_V4_DIR / "policy.onnx"
+    if not onnx.exists():
+        pytest.skip("gap_v4 onnx not present")
+
+    scene_xml = export_gap_scene(0.30, 0.15, 0.0, seed=0, path=tmp_path / "telemetry_test.xml")
+    runner = CpuJumpRunner(scene_xml, onnx)
+
+    # 1. Standing / holding still on flat plateau: ~1.0 BW total foot GRF, ~0.25-0.6 BW per foot, finite telemetry.
+    runner.reset(base_xy_offset=(-0.5, 0.0), hold_time=10.0)
+    for _ in range(25):  # 0.5 s settle
+        runner.step()
+    foot_grfs = runner.foot_grf_n()
+    total_bw = float(np.sum(foot_grfs)) / (15.0 * 9.81)
+    assert 0.75 <= total_bw <= 1.35, f"Expected ~1.0 BW total standing GRF, got {total_bw:.3f} BW ({foot_grfs})"
+    tel_stand = runner.safety_telemetry
+    assert isinstance(tel_stand, SafetyTelemetry)
+    assert 0.15 <= tel_stand.peak_foot_grf_bw <= 2.5
+    assert tel_stand.peak_foot_grf_n == pytest.approx(tel_stand.peak_foot_grf_bw * 15.0 * 9.81, rel=1e-5)
+    assert 0.0 <= tel_stand.peak_torque_pct <= 100.1
+    assert tel_stand.peak_vel_pct >= 0.0
+    assert tel_stand.peak_power_w >= 0.0
+
+    # 2. Drop from 0.25 m above plateau: peak per-foot landing GRF > 1.0 BW and peak mechanical power > 0.
+    runner.reset(base_xy_offset=(-0.5, 0.0), hold_time=10.0, origin=(2.5, 2.0, 0.25))
+    for _ in range(30):  # 0.6 s drop & impact
+        runner.step()
+    tel_drop = runner.safety_telemetry
+    assert tel_drop.peak_foot_grf_bw > 1.0, f"Expected >1.0 BW peak foot GRF on 0.25 m drop, got {tel_drop}"
+    assert tel_drop.peak_power_w > 0.0, f"Expected positive peak mechanical power on drop, got {tel_drop}"
+    assert tel_drop.peak_torque_pct > 0.0 and tel_drop.peak_torque_pct <= 100.1

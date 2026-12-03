@@ -1,0 +1,442 @@
+<mujoco model="dog_bird_stage4_canyon">
+  <compiler angle="radian"/>
+
+  <option timestep="0.005" integrator="implicitfast"/>
+
+  <default>
+    <default class="dog/main">
+      <default class="dog/go2">
+        <site group="5" rgba="1 0 0 1"/>
+        <default class="dog/visual">
+          <geom type="mesh" contype="0" conaffinity="0" group="2" density="0"/>
+        </default>
+        <default class="dog/collision">
+          <geom condim="6" group="3" priority="1"/>
+        </default>
+      </default>
+    </default>
+    <default class="bird/main">
+      <default class="bird/x2">
+        <mesh scale="0.01 0.01 0.01"/>
+        <site group="5"/>
+        <general ctrlrange="0 13"/>
+        <default class="bird/visual">
+          <geom type="mesh" contype="0" conaffinity="0" group="2"/>
+        </default>
+        <default class="bird/collision">
+          <geom type="box" group="3"/>
+          <default class="bird/rotor">
+            <geom size="0.13 0.13 0.01" type="ellipsoid"/>
+          </default>
+        </default>
+      </default>
+    </default>
+  </default>
+
+  <asset>
+    <texture type="skybox" colorspace="auto" name="skybox" builtin="gradient" rgb1="0.45 0.65 0.85" rgb2="0.12 0.16 0.22" width="512" height="3072"/>
+    <texture type="2d" colorspace="linear" name="dog/apriltag_36h11_0_tex" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/ros2_ws/src/dog_bird_sim/assets/apriltag/tag36h11_0.png"/>
+    <texture type="2d" colorspace="linear" name="bird/X2_lowpoly_texture_SpinningProps_1024" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/ros2_ws/src/dog_bird_sim/assets/skydio_x2/assets/X2_lowpoly_texture_SpinningProps_1024.png"/>
+    <material name="dog/metal" rgba="0.9 0.95 0.95 1"/>
+    <material name="dog/black" rgba="0 0 0 1"/>
+    <material name="dog/white"/>
+    <material name="dog/gray" rgba="0.671705 0.692426 0.77427 1"/>
+    <material name="dog/apriltag_36h11_0_mat" texture="dog/apriltag_36h11_0_tex" specular="0" shininess="0"/>
+    <material name="bird/phong3SG" texture="bird/X2_lowpoly_texture_SpinningProps_1024"/>
+    <material name="bird/invisible" rgba="0 0 0 0"/>
+    <mesh name="dog/base_0" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/base_0.obj"/>
+    <mesh name="dog/base_1" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/base_1.obj"/>
+    <mesh name="dog/base_2" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/base_2.obj"/>
+    <mesh name="dog/base_3" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/base_3.obj"/>
+    <mesh name="dog/base_4" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/base_4.obj"/>
+    <mesh name="dog/hip_0" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/hip_0.obj"/>
+    <mesh name="dog/hip_1" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/hip_1.obj"/>
+    <mesh name="dog/thigh_0" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/thigh_0.obj"/>
+    <mesh name="dog/thigh_1" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/thigh_1.obj"/>
+    <mesh name="dog/thigh_mirror_0" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/thigh_mirror_0.obj"/>
+    <mesh name="dog/thigh_mirror_1" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/thigh_mirror_1.obj"/>
+    <mesh name="dog/calf_0" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/calf_0.obj"/>
+    <mesh name="dog/calf_1" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/calf_1.obj"/>
+    <mesh name="dog/calf_mirror_0" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/calf_mirror_0.obj"/>
+    <mesh name="dog/calf_mirror_1" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/calf_mirror_1.obj"/>
+    <mesh name="dog/foot" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/training/third_party/unitree_rl_mjlab/src/assets/robots/unitree_go2/xmls/assets/foot.obj"/>
+    <mesh name="bird/X2_lowpoly" class="bird/x2" file="/home/bhatakti_atama/projects/ros_projects/dog_and_bird_antigravity/ros2_ws/src/dog_bird_sim/assets/skydio_x2/assets/X2_lowpoly.obj"/>
+  </asset>
+
+  <worldbody>
+    <geom name="gps_target_pad" size="0.45 0.004" pos="8.2 0 -0.396" type="cylinder" contype="0" conaffinity="0" group="2" rgba="0.15 0.8 0.3 0.85"/>
+    <light pos="4 -1 8" dir="0 0 -1" type="directional" diffuse="0.85 0.85 0.85"/>
+    <light pos="0 -5 5" dir="0.317999 0.423999 -0.847998" diffuse="0.35 0.35 0.35"/>
+    <body name="terrain">
+      <geom name="canyon_pit_floor" size="6.5 4.5 0.25" pos="5 -1.4 -1.85" type="box" rgba="0.18 0.17 0.16 1"/>
+      <geom name="upper_plateau" size="2.5 3.4 0.8" pos="1.5 -1.4 -0.8" type="box" rgba="0.52 0.5 0.47 1"/>
+      <geom name="lane_a_rubble_0_0" size="0.100001 0.100001 0.6061" pos="4.9 -1.1 -0.9939" type="box" rgba="0.525401 0.493877 0.451845 1"/>
+      <geom name="lane_a_rubble_0_1" size="0.100001 0.100001 0.606159" pos="4.9 -0.9 -0.993841" type="box" rgba="0.526223 0.49465 0.452552 1"/>
+      <geom name="lane_a_rubble_0_2" size="0.100001 0.100001 0.600307" pos="4.9 -0.7 -0.999693" type="box" rgba="0.444291 0.417634 0.38209 1"/>
+      <geom name="lane_a_rubble_0_3" size="0.100001 0.100001 0.595716" pos="4.9 -0.5 -1.00428" type="box" rgba="0.380024 0.357223 0.326821 1"/>
+      <geom name="lane_a_rubble_0_4" size="0.100001 0.100001 0.591079" pos="4.9 -0.3 -1.00892" type="box" rgba="0.315101 0.296195 0.270987 1"/>
+      <geom name="lane_a_rubble_0_5" size="0.100001 0.100001 0.597667" pos="4.9 -0.1 -1.00233" type="box" rgba="0.407343 0.382903 0.350315 1"/>
+      <geom name="lane_a_rubble_0_6" size="0.100001 0.100001 0.598169" pos="4.9 0.1 -1.00183" type="box" rgba="0.414373 0.38951 0.35636 1"/>
+      <geom name="lane_a_rubble_0_7" size="0.100001 0.100001 0.590906" pos="4.9 0.3 -1.00909" type="box" rgba="0.312677 0.293916 0.268902 1"/>
+      <geom name="lane_a_rubble_0_8" size="0.100001 0.100001 0.590975" pos="4.9 0.5 -1.00902" type="box" rgba="0.313652 0.294833 0.269741 1"/>
+      <geom name="lane_a_rubble_0_9" size="0.100001 0.100001 0.609984" pos="4.9 0.7 -0.990016" type="box" rgba="0.579769 0.544983 0.498602 1"/>
+      <geom name="lane_a_rubble_0_10" size="0.100001 0.100001 0.603047" pos="4.9 0.9 -0.996953" type="box" rgba="0.482663 0.453704 0.41509 1"/>
+      <geom name="lane_a_rubble_0_11" size="0.100001 0.100001 0.59469" pos="4.9 1.1 -1.00531" type="box" rgba="0.365663 0.343723 0.31447 1"/>
+      <geom name="lane_a_rubble_1_0" size="0.100001 0.100001 0.598699" pos="5.1 -1.1 -1.0013" type="box" rgba="0.421785 0.396478 0.362735 1"/>
+      <geom name="lane_a_rubble_1_1" size="0.100001 0.100001 0.609484" pos="5.1 -0.9 -0.990516" type="box" rgba="0.572772 0.538406 0.492584 1"/>
+      <geom name="lane_a_rubble_1_2" size="0.100001 0.100001 0.607954" pos="5.1 -0.7 -0.992046" type="box" rgba="0.55135 0.518269 0.474161 1"/>
+      <geom name="lane_a_rubble_1_3" size="0.100001 0.100001 0.606885" pos="5.1 -0.5 -0.993115" type="box" rgba="0.536385 0.504202 0.461291 1"/>
+      <geom name="lane_a_rubble_1_4" size="0.100001 0.100001 0.597848" pos="5.1 -0.3 -1.00215" type="box" rgba="0.409873 0.385281 0.352491 1"/>
+      <geom name="lane_a_rubble_1_5" size="0.100001 0.100001 0.59986" pos="5.1 -0.1 -1.00014" type="box" rgba="0.438046 0.411764 0.37672 1"/>
+      <geom name="lane_a_rubble_1_6" size="0.100001 0.100001 0.603534" pos="5.1 0.1 -0.996466" type="box" rgba="0.489473 0.460105 0.420947 1"/>
+      <geom name="lane_a_rubble_1_7" size="0.100001 0.100001 0.591216" pos="5.1 0.3 -1.00878" type="box" rgba="0.317025 0.298003 0.272641 1"/>
+      <geom name="lane_a_rubble_1_8" size="0.100001 0.100001 0.601112" pos="5.1 0.5 -0.998888" type="box" rgba="0.455567 0.428233 0.391788 1"/>
+      <geom name="lane_a_rubble_1_9" size="0.100001 0.100001 0.595429" pos="5.1 0.7 -1.00457" type="box" rgba="0.376006 0.353446 0.323366 1"/>
+      <geom name="lane_a_rubble_1_10" size="0.100001 0.100001 0.607593" pos="5.1 0.9 -0.992407" type="box" rgba="0.546302 0.513524 0.46982 1"/>
+      <geom name="lane_a_rubble_1_11" size="0.100001 0.100001 0.591284" pos="5.1 1.1 -1.00872" type="box" rgba="0.31798 0.298901 0.273463 1"/>
+      <geom name="lane_a_rubble_2_0" size="0.100001 0.100001 0.603584" pos="5.3 -1.1 -0.996416" type="box" rgba="0.490171 0.460761 0.421547 1"/>
+      <geom name="lane_a_rubble_2_1" size="0.100001 0.100001 0.607402" pos="5.3 -0.9 -0.992598" type="box" rgba="0.543625 0.511007 0.467517 1"/>
+      <geom name="lane_a_rubble_2_2" size="0.100001 0.100001 0.594546" pos="5.3 -0.7 -1.00545" type="box" rgba="0.363649 0.34183 0.312738 1"/>
+      <geom name="lane_a_rubble_2_3" size="0.100001 0.100001 0.607909" pos="5.3 -0.5 -0.992091" type="box" rgba="0.550726 0.517682 0.473624 1"/>
+      <geom name="lane_a_rubble_2_4" size="0.100001 0.100001 0.607444" pos="5.3 -0.3 -0.992556" type="box" rgba="0.544215 0.511562 0.468025 1"/>
+      <geom name="lane_a_rubble_2_5" size="0.100001 0.100001 0.59037" pos="5.3 -0.1 -1.00963" type="box" rgba="0.305185 0.286874 0.262459 1"/>
+      <geom name="lane_a_rubble_2_6" size="0.100001 0.100001 0.60415" pos="5.3 0.1 -0.99585" type="box" rgba="0.498099 0.468213 0.428365 1"/>
+      <geom name="lane_a_rubble_2_7" size="0.100001 0.100001 0.590024" pos="5.3 0.3 -1.00998" type="box" rgba="0.300336 0.282316 0.258289 1"/>
+      <geom name="lane_a_rubble_2_8" size="0.100001 0.100001 0.600067" pos="5.3 0.5 -0.999933" type="box" rgba="0.440942 0.414485 0.37921 1"/>
+      <geom name="lane_a_rubble_2_9" size="0.100001 0.100001 0.598733" pos="5.3 0.7 -1.00127" type="box" rgba="0.422267 0.396931 0.363149 1"/>
+      <geom name="lane_a_rubble_2_10" size="0.100001 0.100001 0.594065" pos="5.3 0.9 -1.00593" type="box" rgba="0.356911 0.335496 0.306943 1"/>
+      <geom name="lane_a_rubble_2_11" size="0.100001 0.100001 0.596499" pos="5.3 1.1 -1.0035" type="box" rgba="0.390984 0.367525 0.336246 1"/>
+      <geom name="lane_a_rubble_3_0" size="0.100001 0.100001 0.606124" pos="5.5 -1.1 -0.993876" type="box" rgba="0.52574 0.494196 0.452137 1"/>
+      <geom name="lane_a_rubble_3_1" size="0.100001 0.100001 0.596329" pos="5.5 -0.9 -1.00367" type="box" rgba="0.388607 0.36529 0.334202 1"/>
+      <geom name="lane_a_rubble_3_2" size="0.100001 0.100001 0.592981" pos="5.5 -0.7 -1.00702" type="box" rgba="0.341731 0.321227 0.293888 1"/>
+      <geom name="lane_a_rubble_3_3" size="0.100001 0.100001 0.60397" pos="5.5 -0.5 -0.99603" type="box" rgba="0.495583 0.465848 0.426202 1"/>
+      <geom name="lane_a_rubble_3_4" size="0.100001 0.100001 0.598971" pos="5.5 -0.3 -1.00103" type="box" rgba="0.425592 0.400057 0.366009 1"/>
+      <geom name="lane_a_rubble_3_5" size="0.100001 0.100001 0.605979" pos="5.5 -0.1 -0.994021" type="box" rgba="0.523703 0.492281 0.450385 1"/>
+      <geom name="lane_a_rubble_3_6" size="0.100001 0.100001 0.59471" pos="5.5 0.1 -1.00529" type="box" rgba="0.365945 0.343988 0.314712 1"/>
+      <geom name="lane_a_rubble_3_7" size="0.100001 0.100001 0.596396" pos="5.5 0.3 -1.0036" type="box" rgba="0.38954 0.366167 0.335004 1"/>
+      <geom name="lane_a_rubble_3_8" size="0.100001 0.100001 0.605998" pos="5.5 0.5 -0.994002" type="box" rgba="0.523966 0.492528 0.450611 1"/>
+      <geom name="lane_a_rubble_3_9" size="0.100001 0.100001 0.600141" pos="5.5 0.7 -0.999859" type="box" rgba="0.441979 0.41546 0.380102 1"/>
+      <geom name="lane_a_rubble_3_10" size="0.100001 0.100001 0.600128" pos="5.5 0.9 -0.999872" type="box" rgba="0.441788 0.415281 0.379937 1"/>
+      <geom name="lane_a_rubble_3_11" size="0.100001 0.100001 0.594724" pos="5.5 1.1 -1.00528" type="box" rgba="0.366134 0.344166 0.314876 1"/>
+      <geom name="lane_a_rubble_4_0" size="0.100001 0.100001 0.590291" pos="5.7 -1.1 -1.00971" type="box" rgba="0.30407 0.285826 0.2615 1"/>
+      <geom name="lane_a_rubble_4_1" size="0.100001 0.100001 0.608664" pos="5.7 -0.9 -0.991336" type="box" rgba="0.561303 0.527625 0.48272 1"/>
+      <geom name="lane_a_rubble_4_2" size="0.100001 0.100001 0.591717" pos="5.7 -0.7 -1.00828" type="box" rgba="0.324031 0.304589 0.278667 1"/>
+      <geom name="lane_a_rubble_4_3" size="0.100001 0.100001 0.606899" pos="5.7 -0.5 -0.993101" type="box" rgba="0.536579 0.504385 0.461458 1"/>
+      <geom name="lane_a_rubble_4_4" size="0.100001 0.100001 0.597358" pos="5.7 -0.3 -1.00264" type="box" rgba="0.403007 0.378826 0.346586 1"/>
+      <geom name="lane_a_rubble_4_5" size="0.100001 0.100001 0.60902" pos="5.7 -0.1 -0.99098" type="box" rgba="0.566286 0.532309 0.487006 1"/>
+      <geom name="lane_a_rubble_4_6" size="0.100001 0.100001 0.597989" pos="5.7 0.1 -1.00201" type="box" rgba="0.411839 0.387129 0.354182 1"/>
+      <geom name="lane_a_rubble_4_7" size="0.100001 0.100001 0.608729" pos="5.7 0.3 -0.991271" type="box" rgba="0.562204 0.528472 0.483495 1"/>
+      <geom name="lane_a_rubble_4_8" size="0.100001 0.100001 0.601123" pos="5.7 0.5 -0.998877" type="box" rgba="0.455725 0.428381 0.391923 1"/>
+      <geom name="lane_a_rubble_4_9" size="0.100001 0.100001 0.594803" pos="5.7 0.7 -1.0052" type="box" rgba="0.367238 0.345204 0.315825 1"/>
+      <geom name="lane_a_rubble_4_10" size="0.100001 0.100001 0.604828" pos="5.7 0.9 -0.995172" type="box" rgba="0.507598 0.477142 0.436534 1"/>
+      <geom name="lane_a_rubble_4_11" size="0.100001 0.100001 0.603488" pos="5.7 1.1 -0.996512" type="box" rgba="0.488829 0.459499 0.420393 1"/>
+      <geom name="lane_a_rubble_5_0" size="0.100001 0.100001 0.603684" pos="5.9 -1.1 -0.996316" type="box" rgba="0.491577 0.462083 0.422757 1"/>
+      <geom name="lane_a_rubble_5_1" size="0.100001 0.100001 0.599276" pos="5.9 -0.9 -1.00072" type="box" rgba="0.429871 0.404079 0.369689 1"/>
+      <geom name="lane_a_rubble_5_2" size="0.100001 0.100001 0.594438" pos="5.9 -0.7 -1.00556" type="box" rgba="0.362129 0.340401 0.311431 1"/>
+      <geom name="lane_a_rubble_5_3" size="0.100001 0.100001 0.602819" pos="5.9 -0.5 -0.997181" type="box" rgba="0.479463 0.450695 0.412338 1"/>
+      <geom name="lane_a_rubble_5_4" size="0.100001 0.100001 0.592142" pos="5.9 -0.3 -1.00786" type="box" rgba="0.329985 0.310186 0.283787 1"/>
+      <geom name="lane_a_rubble_5_5" size="0.100001 0.100001 0.603844" pos="5.9 -0.1 -0.996156" type="box" rgba="0.493822 0.464193 0.424687 1"/>
+      <geom name="lane_a_rubble_5_6" size="0.100001 0.100001 0.602708" pos="5.9 0.1 -0.997292" type="box" rgba="0.477908 0.449234 0.411001 1"/>
+      <geom name="lane_a_rubble_5_7" size="0.100001 0.100001 0.59753" pos="5.9 0.3 -1.00247" type="box" rgba="0.405424 0.381098 0.348664 1"/>
+      <geom name="lane_a_rubble_5_8" size="0.100001 0.100001 0.60597" pos="5.9 0.5 -0.99403" type="box" rgba="0.523587 0.492171 0.450284 1"/>
+      <geom name="lane_a_rubble_5_9" size="0.100001 0.100001 0.593881" pos="5.9 0.7 -1.00612" type="box" rgba="0.354327 0.333068 0.304721 1"/>
+      <geom name="lane_a_rubble_5_10" size="0.100001 0.100001 0.597809" pos="5.9 0.9 -1.00219" type="box" rgba="0.409328 0.384769 0.352022 1"/>
+      <geom name="lane_a_rubble_5_11" size="0.100001 0.100001 0.605959" pos="5.9 1.1 -0.994041" type="box" rgba="0.523421 0.492016 0.450142 1"/>
+      <geom name="lane_a_rubble_6_0" size="0.100001 0.100001 0.59761" pos="6.1 -1.1 -1.00239" type="box" rgba="0.406533 0.382141 0.349618 1"/>
+      <geom name="lane_a_rubble_6_1" size="0.100001 0.100001 0.604265" pos="6.1 -0.9 -0.995735" type="box" rgba="0.499712 0.469729 0.429752 1"/>
+      <geom name="lane_a_rubble_6_2" size="0.100001 0.100001 0.60225" pos="6.1 -0.7 -0.99775" type="box" rgba="0.471505 0.443215 0.405494 1"/>
+      <geom name="lane_a_rubble_6_3" size="0.100001 0.100001 0.60882" pos="6.1 -0.5 -0.99118" type="box" rgba="0.56348 0.529671 0.484593 1"/>
+      <geom name="lane_a_rubble_6_4" size="0.100001 0.100001 0.609834" pos="6.1 -0.3 -0.990166" type="box" rgba="0.57767 0.543009 0.496796 1"/>
+      <geom name="lane_a_rubble_6_5" size="0.100001 0.100001 0.604474" pos="6.1 -0.1 -0.995526" type="box" rgba="0.502629 0.472472 0.432261 1"/>
+      <geom name="lane_a_rubble_6_6" size="0.100001 0.100001 0.606177" pos="6.1 0.1 -0.993823" type="box" rgba="0.526476 0.494888 0.45277 1"/>
+      <geom name="lane_a_rubble_6_7" size="0.100001 0.100001 0.593057" pos="6.1 0.3 -1.00694" type="box" rgba="0.342802 0.322234 0.29481 1"/>
+      <geom name="lane_a_rubble_6_8" size="0.100001 0.100001 0.604258" pos="6.1 0.5 -0.995742" type="box" rgba="0.499609 0.469633 0.429664 1"/>
+      <geom name="lane_a_rubble_6_9" size="0.100001 0.100001 0.606952" pos="6.1 0.7 -0.993048" type="box" rgba="0.537335 0.505095 0.462108 1"/>
+      <geom name="lane_a_rubble_6_10" size="0.100001 0.100001 0.598025" pos="6.1 0.9 -1.00198" type="box" rgba="0.412343 0.387603 0.354615 1"/>
+      <geom name="lane_a_rubble_6_11" size="0.100001 0.100001 0.601065" pos="6.1 1.1 -0.998935" type="box" rgba="0.45491 0.427615 0.391223 1"/>
+      <geom name="lane_b_rubble_0_0" size="0.0972232 0.100001 0.59959" pos="4.54722 -4.1 -1.00041" type="box" rgba="0.434257 0.408201 0.373461 1"/>
+      <geom name="lane_b_rubble_0_1" size="0.0972232 0.100001 0.60917" pos="4.54722 -3.9 -0.99083" type="box" rgba="0.568386 0.534283 0.488812 1"/>
+      <geom name="lane_b_rubble_0_2" size="0.0972232 0.100001 0.596346" pos="4.54722 -3.7 -1.00365" type="box" rgba="0.388838 0.365508 0.334401 1"/>
+      <geom name="lane_b_rubble_0_3" size="0.0972232 0.100001 0.598042" pos="4.54722 -3.5 -1.00196" type="box" rgba="0.412584 0.387829 0.354822 1"/>
+      <geom name="lane_b_rubble_0_4" size="0.0972232 0.100001 0.590018" pos="4.54722 -3.3 -1.00998" type="box" rgba="0.300258 0.282242 0.258221 1"/>
+      <geom name="lane_b_rubble_0_5" size="0.0972232 0.100001 0.598404" pos="4.54722 -3.1 -1.0016" type="box" rgba="0.417652 0.392593 0.35918 1"/>
+      <geom name="lane_b_rubble_0_6" size="0.0972232 0.100001 0.602629" pos="4.54722 -2.9 -0.997371" type="box" rgba="0.476802 0.448194 0.41005 1"/>
+      <geom name="lane_b_rubble_0_7" size="0.0972232 0.100001 0.608699" pos="4.54722 -2.7 -0.991301" type="box" rgba="0.561789 0.528082 0.483139 1"/>
+      <geom name="lane_b_rubble_0_8" size="0.0972232 0.100001 0.608474" pos="4.54722 -2.5 -0.991526" type="box" rgba="0.558629 0.525112 0.480421 1"/>
+      <geom name="lane_b_rubble_0_9" size="0.0972232 0.100001 0.596547" pos="4.54722 -2.3 -1.00345" type="box" rgba="0.391658 0.368158 0.336826 1"/>
+      <geom name="lane_b_rubble_0_10" size="0.0972232 0.100001 0.609777" pos="4.54722 -2.1 -0.990223" type="box" rgba="0.576881 0.542268 0.496118 1"/>
+      <geom name="lane_b_rubble_0_11" size="0.0972232 0.100001 0.593753" pos="4.54722 -1.9 -1.00625" type="box" rgba="0.352549 0.331396 0.303192 1"/>
+      <geom name="lane_b_rubble_1_0" size="0.0972232 0.100001 0.606465" pos="4.74167 -4.1 -0.993535" type="box" rgba="0.530511 0.49868 0.456239 1"/>
+      <geom name="lane_b_rubble_1_1" size="0.0972232 0.100001 0.593145" pos="4.74167 -3.9 -1.00685" type="box" rgba="0.344033 0.323391 0.295868 1"/>
+      <geom name="lane_b_rubble_1_2" size="0.0972232 0.100001 0.598102" pos="4.74167 -3.7 -1.0019" type="box" rgba="0.413428 0.388622 0.355548 1"/>
+      <geom name="lane_b_rubble_1_3" size="0.0972232 0.100001 0.591469" pos="4.74167 -3.5 -1.00853" type="box" rgba="0.320573 0.301338 0.275692 1"/>
+      <geom name="lane_b_rubble_1_4" size="0.0972232 0.100001 0.607161" pos="4.74167 -3.3 -0.992839" type="box" rgba="0.540251 0.507836 0.464616 1"/>
+      <geom name="lane_b_rubble_1_5" size="0.0972232 0.100001 0.606576" pos="4.74167 -3.1 -0.993424" type="box" rgba="0.532063 0.50014 0.457575 1"/>
+      <geom name="lane_b_rubble_1_6" size="0.0972232 0.100001 0.592796" pos="4.74167 -2.9 -1.0072" type="box" rgba="0.339141 0.318793 0.291661 1"/>
+      <geom name="lane_b_rubble_1_7" size="0.0972232 0.100001 0.600542" pos="4.74167 -2.7 -0.999458" type="box" rgba="0.44759 0.420734 0.384927 1"/>
+      <geom name="lane_b_rubble_1_8" size="0.0972232 0.100001 0.595163" pos="4.74167 -2.5 -1.00484" type="box" rgba="0.37228 0.349943 0.32016 1"/>
+      <geom name="lane_b_rubble_1_9" size="0.0972232 0.100001 0.599836" pos="4.74167 -2.3 -1.00016" type="box" rgba="0.437697 0.411435 0.37642 1"/>
+      <geom name="lane_b_rubble_1_10" size="0.0972232 0.100001 0.601064" pos="4.74167 -2.1 -0.998936" type="box" rgba="0.454898 0.427604 0.391212 1"/>
+      <geom name="lane_b_rubble_1_11" size="0.0972232 0.100001 0.592125" pos="4.74167 -1.9 -1.00787" type="box" rgba="0.329753 0.309968 0.283588 1"/>
+      <geom name="lane_b_rubble_2_0" size="0.0972232 0.100001 0.607288" pos="4.93611 -4.1 -0.992712" type="box" rgba="0.542025 0.509504 0.466142 1"/>
+      <geom name="lane_b_rubble_2_1" size="0.0972232 0.100001 0.595574" pos="4.93611 -3.9 -1.00443" type="box" rgba="0.378035 0.355353 0.32511 1"/>
+      <geom name="lane_b_rubble_2_2" size="0.0972232 0.100001 0.598942" pos="4.93611 -3.7 -1.00106" type="box" rgba="0.425195 0.399683 0.365667 1"/>
+      <geom name="lane_b_rubble_2_3" size="0.0972232 0.100001 0.591145" pos="4.93611 -3.5 -1.00885" type="box" rgba="0.316032 0.29707 0.271788 1"/>
+      <geom name="lane_b_rubble_2_4" size="0.0972232 0.100001 0.590055" pos="4.93611 -3.3 -1.00995" type="box" rgba="0.300769 0.282723 0.258661 1"/>
+      <geom name="lane_b_rubble_2_5" size="0.0972232 0.100001 0.593903" pos="4.93611 -3.1 -1.0061" type="box" rgba="0.354645 0.333366 0.304994 1"/>
+      <geom name="lane_b_rubble_2_6" size="0.0972232 0.100001 0.596834" pos="4.93611 -2.9 -1.00317" type="box" rgba="0.395669 0.371929 0.340275 1"/>
+      <geom name="lane_b_rubble_2_7" size="0.0972232 0.100001 0.608562" pos="4.93611 -2.7 -0.991438" type="box" rgba="0.559872 0.526279 0.48149 1"/>
+      <geom name="lane_b_rubble_2_8" size="0.0972232 0.100001 0.607795" pos="4.93611 -2.5 -0.992205" type="box" rgba="0.549124 0.516176 0.472247 1"/>
+      <geom name="lane_b_rubble_2_9" size="0.0972232 0.100001 0.59961" pos="4.93611 -2.3 -1.00039" type="box" rgba="0.43454 0.408468 0.373705 1"/>
+      <geom name="lane_b_rubble_2_10" size="0.0972232 0.100001 0.599095" pos="4.93611 -2.1 -1.0009" type="box" rgba="0.427333 0.401693 0.367506 1"/>
+      <geom name="lane_b_rubble_2_11" size="0.0972232 0.100001 0.60334" pos="4.93611 -1.9 -0.99666" type="box" rgba="0.486758 0.457553 0.418612 1"/>
+      <geom name="lane_b_rubble_3_0" size="0.0972232 0.100001 0.607175" pos="5.13056 -4.1 -0.992825" type="box" rgba="0.540451 0.508024 0.464788 1"/>
+      <geom name="lane_b_rubble_3_1" size="0.0972232 0.100001 0.596746" pos="5.13056 -3.9 -1.00325" type="box" rgba="0.394443 0.370777 0.339221 1"/>
+      <geom name="lane_b_rubble_3_2" size="0.0972232 0.100001 0.605873" pos="5.13056 -3.7 -0.994127" type="box" rgba="0.522223 0.49089 0.449112 1"/>
+      <geom name="lane_b_rubble_3_3" size="0.0972232 0.100001 0.59798" pos="5.13056 -3.5 -1.00202" type="box" rgba="0.411716 0.387013 0.354076 1"/>
+      <geom name="lane_b_rubble_3_4" size="0.0972232 0.100001 0.601881" pos="5.13056 -3.3 -0.998119" type="box" rgba="0.466335 0.438355 0.401048 1"/>
+      <geom name="lane_b_rubble_3_5" size="0.0972232 0.100001 0.604749" pos="5.13056 -3.1 -0.995251" type="box" rgba="0.506491 0.476101 0.435582 1"/>
+      <geom name="lane_b_rubble_3_6" size="0.0972232 0.100001 0.600027" pos="5.13056 -2.9 -0.999973" type="box" rgba="0.44038 0.413957 0.378727 1"/>
+      <geom name="lane_b_rubble_3_7" size="0.0972232 0.100001 0.603816" pos="5.13056 -2.7 -0.996184" type="box" rgba="0.493417 0.463812 0.424339 1"/>
+      <geom name="lane_b_rubble_3_8" size="0.0972232 0.100001 0.603946" pos="5.13056 -2.5 -0.996054" type="box" rgba="0.495248 0.465533 0.425913 1"/>
+      <geom name="lane_b_rubble_3_9" size="0.0972232 0.100001 0.590114" pos="5.13056 -2.3 -1.00989" type="box" rgba="0.3016 0.283504 0.259376 1"/>
+      <geom name="lane_b_rubble_3_10" size="0.0972232 0.100001 0.590781" pos="5.13056 -2.1 -1.00922" type="box" rgba="0.310938 0.292282 0.267407 1"/>
+      <geom name="lane_b_rubble_3_11" size="0.0972232 0.100001 0.592981" pos="5.13056 -1.9 -1.00702" type="box" rgba="0.341731 0.321227 0.293888 1"/>
+      <geom name="lane_b_rubble_4_0" size="0.0972232 0.100001 0.594273" pos="5.325 -4.1 -1.00573" type="box" rgba="0.359818 0.338229 0.309443 1"/>
+      <geom name="lane_b_rubble_4_1" size="0.0972232 0.100001 0.594064" pos="5.325 -3.9 -1.00594" type="box" rgba="0.3569 0.335486 0.306934 1"/>
+      <geom name="lane_b_rubble_4_2" size="0.0972232 0.100001 0.590979" pos="5.325 -3.7 -1.00902" type="box" rgba="0.31371 0.294888 0.269791 1"/>
+      <geom name="lane_b_rubble_4_3" size="0.0972232 0.100001 0.594344" pos="5.325 -3.5 -1.00566" type="box" rgba="0.360819 0.33917 0.310304 1"/>
+      <geom name="lane_b_rubble_4_4" size="0.0972232 0.100001 0.602019" pos="5.325 -3.3 -0.997981" type="box" rgba="0.468265 0.440169 0.402708 1"/>
+      <geom name="lane_b_rubble_4_5" size="0.0972232 0.100001 0.607722" pos="5.325 -3.1 -0.992278" type="box" rgba="0.548101 0.515215 0.471367 1"/>
+      <geom name="lane_b_rubble_4_6" size="0.0972232 0.100001 0.59699" pos="5.325 -2.9 -1.00301" type="box" rgba="0.397861 0.373989 0.342161 1"/>
+      <geom name="lane_b_rubble_4_7" size="0.0972232 0.100001 0.597328" pos="5.325 -2.7 -1.00267" type="box" rgba="0.402593 0.378438 0.34623 1"/>
+      <geom name="lane_b_rubble_4_8" size="0.0972232 0.100001 0.598335" pos="5.325 -2.5 -1.00167" type="box" rgba="0.416688 0.391686 0.358351 1"/>
+      <geom name="lane_b_rubble_4_9" size="0.0972232 0.100001 0.603607" pos="5.325 -2.3 -0.996393" type="box" rgba="0.490496 0.461066 0.421826 1"/>
+      <geom name="lane_b_rubble_4_10" size="0.0972232 0.100001 0.605705" pos="5.325 -2.1 -0.994295" type="box" rgba="0.519877 0.488684 0.447094 1"/>
+      <geom name="lane_b_rubble_4_11" size="0.0972232 0.100001 0.608819" pos="5.325 -1.9 -0.991181" type="box" rgba="0.563468 0.52966 0.484583 1"/>
+      <geom name="lane_b_rubble_5_0" size="0.0972232 0.100001 0.597514" pos="5.51944 -4.1 -1.00249" type="box" rgba="0.405196 0.380884 0.348469 1"/>
+      <geom name="lane_b_rubble_5_1" size="0.0972232 0.100001 0.604135" pos="5.51944 -3.9 -0.995865" type="box" rgba="0.497897 0.468023 0.428191 1"/>
+      <geom name="lane_b_rubble_5_2" size="0.0972232 0.100001 0.596833" pos="5.51944 -3.7 -1.00317" type="box" rgba="0.395658 0.371918 0.340265 1"/>
+      <geom name="lane_b_rubble_5_3" size="0.0972232 0.100001 0.60648" pos="5.51944 -3.5 -0.99352" type="box" rgba="0.530721 0.498877 0.45642 1"/>
+      <geom name="lane_b_rubble_5_4" size="0.0972232 0.100001 0.594613" pos="5.51944 -3.3 -1.00539" type="box" rgba="0.364582 0.342707 0.31354 1"/>
+      <geom name="lane_b_rubble_5_5" size="0.0972232 0.100001 0.60742" pos="5.51944 -3.1 -0.99258" type="box" rgba="0.543884 0.511251 0.46774 1"/>
+      <geom name="lane_b_rubble_5_6" size="0.0972232 0.100001 0.600102" pos="5.51944 -2.9 -0.999898" type="box" rgba="0.441429 0.414944 0.379629 1"/>
+      <geom name="lane_b_rubble_5_7" size="0.0972232 0.100001 0.604507" pos="5.51944 -2.7 -0.995493" type="box" rgba="0.503096 0.472911 0.432663 1"/>
+      <geom name="lane_b_rubble_5_8" size="0.0972232 0.100001 0.6007" pos="5.51944 -2.5 -0.9993" type="box" rgba="0.449798 0.42281 0.386826 1"/>
+      <geom name="lane_b_rubble_5_9" size="0.0972232 0.100001 0.596322" pos="5.51944 -2.3 -1.00368" type="box" rgba="0.388514 0.365203 0.334122 1"/>
+      <geom name="lane_b_rubble_5_10" size="0.0972232 0.100001 0.599886" pos="5.51944 -2.1 -1.00011" type="box" rgba="0.438405 0.4121 0.377028 1"/>
+      <geom name="lane_b_rubble_5_11" size="0.0972232 0.100001 0.591009" pos="5.51944 -1.9 -1.00899" type="box" rgba="0.314126 0.295279 0.270148 1"/>
+      <geom name="lane_b_rubble_6_0" size="0.0972232 0.100001 0.59086" pos="5.71389 -4.1 -1.00914" type="box" rgba="0.312038 0.293316 0.268353 1"/>
+      <geom name="lane_b_rubble_6_1" size="0.0972232 0.100001 0.600599" pos="5.71389 -3.9 -0.999401" type="box" rgba="0.44839 0.421486 0.385615 1"/>
+      <geom name="lane_b_rubble_6_2" size="0.0972232 0.100001 0.599543" pos="5.71389 -3.7 -1.00046" type="box" rgba="0.433609 0.407592 0.372904 1"/>
+      <geom name="lane_b_rubble_6_3" size="0.0972232 0.100001 0.606663" pos="5.71389 -3.5 -0.993337" type="box" rgba="0.533278 0.501282 0.458619 1"/>
+      <geom name="lane_b_rubble_6_4" size="0.0972232 0.100001 0.590402" pos="5.71389 -3.3 -1.0096" type="box" rgba="0.305634 0.287296 0.262846 1"/>
+      <geom name="lane_b_rubble_6_5" size="0.0972232 0.100001 0.601138" pos="5.71389 -3.1 -0.998862" type="box" rgba="0.455927 0.428572 0.392098 1"/>
+      <geom name="lane_b_rubble_6_6" size="0.0972232 0.100001 0.599813" pos="5.71389 -2.9 -1.00019" type="box" rgba="0.437378 0.411136 0.376145 1"/>
+      <geom name="lane_b_rubble_6_7" size="0.0972232 0.100001 0.60196" pos="5.71389 -2.7 -0.99804" type="box" rgba="0.467439 0.439393 0.401998 1"/>
+      <geom name="lane_b_rubble_6_8" size="0.0972232 0.100001 0.604592" pos="5.71389 -2.5 -0.995408" type="box" rgba="0.504282 0.474025 0.433683 1"/>
+      <geom name="lane_b_rubble_6_9" size="0.0972232 0.100001 0.600495" pos="5.71389 -2.3 -0.999505" type="box" rgba="0.446927 0.420112 0.384358 1"/>
+      <geom name="lane_b_rubble_6_10" size="0.0972232 0.100001 0.601261" pos="5.71389 -2.1 -0.998739" type="box" rgba="0.457651 0.430192 0.39358 1"/>
+      <geom name="lane_b_rubble_6_11" size="0.0972232 0.100001 0.599836" pos="5.71389 -1.9 -1.00016" type="box" rgba="0.437699 0.411438 0.376422 1"/>
+      <geom name="lane_b_rubble_7_0" size="0.0972232 0.100001 0.602304" pos="5.90833 -4.1 -0.997696" type="box" rgba="0.472258 0.443922 0.406142 1"/>
+      <geom name="lane_b_rubble_7_1" size="0.0972232 0.100001 0.594963" pos="5.90833 -3.9 -1.00504" type="box" rgba="0.369476 0.347307 0.317749 1"/>
+      <geom name="lane_b_rubble_7_2" size="0.0972232 0.100001 0.601052" pos="5.90833 -3.7 -0.998948" type="box" rgba="0.454732 0.427448 0.391069 1"/>
+      <geom name="lane_b_rubble_7_3" size="0.0972232 0.100001 0.603448" pos="5.90833 -3.5 -0.996552" type="box" rgba="0.488268 0.458972 0.419911 1"/>
+      <geom name="lane_b_rubble_7_4" size="0.0972232 0.100001 0.593822" pos="5.90833 -3.3 -1.00618" type="box" rgba="0.353512 0.332301 0.30402 1"/>
+      <geom name="lane_b_rubble_7_5" size="0.0972232 0.100001 0.609807" pos="5.90833 -3.1 -0.990193" type="box" rgba="0.577303 0.542665 0.49648 1"/>
+      <geom name="lane_b_rubble_7_6" size="0.0972232 0.100001 0.604929" pos="5.90833 -2.9 -0.995071" type="box" rgba="0.509009 0.478468 0.437747 1"/>
+      <geom name="lane_b_rubble_7_7" size="0.0972232 0.100001 0.609107" pos="5.90833 -2.7 -0.990893" type="box" rgba="0.567493 0.533443 0.488044 1"/>
+      <geom name="lane_b_rubble_7_8" size="0.0972232 0.100001 0.595879" pos="5.90833 -2.5 -1.00412" type="box" rgba="0.382305 0.359367 0.328782 1"/>
+      <geom name="lane_b_rubble_7_9" size="0.0972232 0.100001 0.59887" pos="5.90833 -2.3 -1.00113" type="box" rgba="0.424178 0.398727 0.364793 1"/>
+      <geom name="lane_b_rubble_7_10" size="0.0972232 0.100001 0.595229" pos="5.90833 -2.1 -1.00477" type="box" rgba="0.373203 0.350811 0.320954 1"/>
+      <geom name="lane_b_rubble_7_11" size="0.0972232 0.100001 0.590934" pos="5.90833 -1.9 -1.00907" type="box" rgba="0.313074 0.294289 0.269243 1"/>
+      <geom name="lane_b_rubble_8_0" size="0.0972232 0.100001 0.590334" pos="6.10278 -4.1 -1.00967" type="box" rgba="0.30467 0.286389 0.262016 1"/>
+      <geom name="lane_b_rubble_8_1" size="0.0972232 0.100001 0.594935" pos="6.10278 -3.9 -1.00507" type="box" rgba="0.369089 0.346944 0.317417 1"/>
+      <geom name="lane_b_rubble_8_2" size="0.0972232 0.100001 0.607225" pos="6.10278 -3.7 -0.992775" type="box" rgba="0.541153 0.508684 0.465392 1"/>
+      <geom name="lane_b_rubble_8_3" size="0.0972232 0.100001 0.593274" pos="6.10278 -3.5 -1.00673" type="box" rgba="0.345834 0.325084 0.297418 1"/>
+      <geom name="lane_b_rubble_8_4" size="0.0972232 0.100001 0.603792" pos="6.10278 -3.3 -0.996208" type="box" rgba="0.493094 0.463509 0.424061 1"/>
+      <geom name="lane_b_rubble_8_5" size="0.0972232 0.100001 0.594988" pos="6.10278 -3.1 -1.00501" type="box" rgba="0.369827 0.347637 0.318051 1"/>
+      <geom name="lane_b_rubble_8_6" size="0.0972232 0.100001 0.591312" pos="6.10278 -2.9 -1.00869" type="box" rgba="0.318363 0.299261 0.273792 1"/>
+      <geom name="lane_b_rubble_8_7" size="0.0972232 0.100001 0.59385" pos="6.10278 -2.7 -1.00615" type="box" rgba="0.353896 0.332662 0.304351 1"/>
+      <geom name="lane_b_rubble_8_8" size="0.0972232 0.100001 0.603559" pos="6.10278 -2.5 -0.996441" type="box" rgba="0.489819 0.46043 0.421245 1"/>
+      <geom name="lane_b_rubble_8_9" size="0.0972232 0.100001 0.600033" pos="6.10278 -2.3 -0.999967" type="box" rgba="0.440464 0.414036 0.378799 1"/>
+      <geom name="lane_b_rubble_8_10" size="0.0972232 0.100001 0.600981" pos="6.10278 -2.1 -0.999019" type="box" rgba="0.453729 0.426505 0.390207 1"/>
+      <geom name="lane_b_rubble_8_11" size="0.0972232 0.100001 0.599063" pos="6.10278 -1.9 -1.00094" type="box" rgba="0.426886 0.401273 0.367122 1"/>
+      <geom name="gap_b_occluder_lip" size="0.025 1.2 0.27" pos="4.425 -3 -0.13" type="box" rgba="0.38 0.36 0.32 1"/>
+      <geom name="lower_target_ledge" size="2 3.25 0.6" pos="8.2 -1.25 -1" type="box" rgba="0.48 0.5 0.45 1"/>
+    </body>
+    <frame name="dog_mount">
+      <body name="dog/base_link" childclass="dog/go2" pos="0 0 0.445">
+        <inertial pos="0.021112 0 -0.005366" quat="-0.000543471 0.713435 -0.00173769 0.700719" mass="6.921" diaginertia="0.107027 0.0980771 0.0244531"/>
+        <joint name="dog/floating_base_joint" type="free"/>
+        <geom class="dog/visual" material="dog/black" mesh="dog/base_0"/>
+        <geom class="dog/visual" material="dog/black" mesh="dog/base_1"/>
+        <geom class="dog/visual" material="dog/black" mesh="dog/base_2"/>
+        <geom class="dog/visual" material="dog/white" mesh="dog/base_3"/>
+        <geom class="dog/visual" material="dog/gray" mesh="dog/base_4"/>
+        <geom name="dog/base1_collision" class="dog/collision" size="0.1881 0.04675 0.057" type="box" conaffinity="0" condim="1" priority="0"/>
+        <geom name="dog/base2_collision" class="dog/collision" size="0.05 0.045" pos="0.285 0 0.01" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+        <geom name="dog/base3_collision" class="dog/collision" size="0.047" pos="0.293 0 -0.06" conaffinity="0" condim="1" priority="0"/>
+        <geom name="dog/apriltag_plate" size="0.0625 0.0625 0.002" pos="0 0 0.062" type="box" contype="0" conaffinity="0" group="2" mass="0" material="dog/apriltag_36h11_0_mat"/>
+        <site name="dog/imu" pos="-0.02557 0 0.04232"/>
+        <site name="dog/scan_center" pos="0.7 0 0"/>
+        <site name="dog/lidar_l1" pos="0.28945 0 -0.046825" quat="0.131325 0 0.991339 0" size="0.015"/>
+        <site name="dog/apriltag" pos="0 0 0.064" size="0.01"/>
+        <camera name="dog/front_rgb" pos="0.32715 -3e-05 0.04297" quat="-0.5 -0.5 0.5 0.5" fovy="75"/>
+        <camera name="dog/depth_d435i" pos="0.332784 0 0.074446" quat="0.560986 0.430459 -0.430459 -0.560986" fovy="57"/>
+        <body name="dog/FL_hip" pos="0.1934 0.0465 0">
+          <inertial pos="-0.0054 0.00194 -0.000105" quat="0.497014 0.499245 0.505462 0.498237" mass="0.678" diaginertia="0.00088403 0.000596003 0.000479967"/>
+          <joint name="dog/FL_hip_joint" pos="0 0 0" axis="1 0 0" range="-1.0472 1.0472" armature="0.01"/>
+          <geom class="dog/visual" material="dog/metal" mesh="dog/hip_0"/>
+          <geom class="dog/visual" material="dog/gray" mesh="dog/hip_1"/>
+          <geom name="dog/FL_hip_collision" class="dog/collision" size="0.046 0.02" pos="0 0.08 0" quat="0.707107 0.707107 0 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+          <body name="dog/FL_thigh" pos="0 0.0955 0">
+            <inertial pos="-0.00374 -0.0223 -0.0327" quat="0.829533 0.0847635 -0.0200632 0.551623" mass="1.152" diaginertia="0.00594973 0.00584149 0.000878787"/>
+            <joint name="dog/FL_thigh_joint" pos="0 0 0" axis="0 1 0" range="-1.5708 3.4907" armature="0.01"/>
+            <geom class="dog/visual" material="dog/metal" mesh="dog/thigh_0"/>
+            <geom class="dog/visual" material="dog/gray" mesh="dog/thigh_1"/>
+            <geom name="dog/FL_thigh_collision" class="dog/collision" size="0.1065 0.01225 0.017" pos="0 0 -0.1065" quat="0.707107 0 0.707107 0" type="box" conaffinity="0" condim="1" priority="0"/>
+            <body name="dog/FL_calf" pos="0 0 -0.213">
+              <inertial pos="0.00629595 -0.000622121 -0.141417" quat="0.710672 0.00154099 -0.00450087 0.703508" mass="0.241352" diaginertia="0.0014901 0.00146356 5.31397e-05"/>
+              <joint name="dog/FL_calf_joint" pos="0 0 0" axis="0 1 0" range="-2.7227 -0.83776" armature="0.02"/>
+              <geom class="dog/visual" material="dog/gray" mesh="dog/calf_0"/>
+              <geom class="dog/visual" material="dog/black" mesh="dog/calf_1"/>
+              <geom name="dog/FL_calf1_collision" class="dog/collision" size="0.012 0.06" pos="0.008 0 -0.06" quat="0.994493 0 -0.104807 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+              <geom name="dog/FL_calf2_collision" class="dog/collision" size="0.011 0.0325" pos="0.02 0 -0.148" quat="0.999688 0 0.0249974 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+              <geom class="dog/visual" pos="0 0 -0.213" quat="1 0 0 0" material="dog/black" mesh="dog/foot"/>
+              <geom name="dog/FL_foot_collision" class="dog/collision" size="0.022" pos="0 0 -0.213" conaffinity="0" condim="3" friction="0.6" solimp="0.9 0.95 0.023"/>
+              <site name="dog/FL" pos="0 0 -0.213" size="0.022"/>
+            </body>
+          </body>
+        </body>
+        <body name="dog/FR_hip" pos="0.1934 -0.0465 0">
+          <inertial pos="-0.0054 -0.00194 -0.000105" quat="0.498237 0.505462 0.499245 0.497014" mass="0.678" diaginertia="0.00088403 0.000596003 0.000479967"/>
+          <joint name="dog/FR_hip_joint" pos="0 0 0" axis="1 0 0" range="-1.0472 1.0472" armature="0.01"/>
+          <geom class="dog/visual" quat="4.63268e-05 1 0 0" material="dog/metal" mesh="dog/hip_0"/>
+          <geom class="dog/visual" quat="4.63268e-05 1 0 0" material="dog/gray" mesh="dog/hip_1"/>
+          <geom name="dog/FR_hip_collision" class="dog/collision" size="0.046 0.02" pos="0 -0.08 0" quat="0.707107 0.707107 0 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+          <body name="dog/FR_thigh" pos="0 -0.0955 0">
+            <inertial pos="-0.00374 0.0223 -0.0327" quat="0.551623 -0.0200632 0.0847635 0.829533" mass="1.152" diaginertia="0.00594973 0.00584149 0.000878787"/>
+            <joint name="dog/FR_thigh_joint" pos="0 0 0" axis="0 1 0" range="-1.5708 3.4907" armature="0.01"/>
+            <geom class="dog/visual" material="dog/metal" mesh="dog/thigh_mirror_0"/>
+            <geom class="dog/visual" material="dog/gray" mesh="dog/thigh_mirror_1"/>
+            <geom name="dog/FR_thigh_collision" class="dog/collision" size="0.1065 0.01225 0.017" pos="0 0 -0.1065" quat="0.707107 0 0.707107 0" type="box" conaffinity="0" condim="1" priority="0"/>
+            <body name="dog/FR_calf" pos="0 0 -0.213">
+              <inertial pos="0.00629595 0.000622121 -0.141417" quat="0.703508 -0.00450087 0.00154099 0.710672" mass="0.241352" diaginertia="0.0014901 0.00146356 5.31397e-05"/>
+              <joint name="dog/FR_calf_joint" pos="0 0 0" axis="0 1 0" range="-2.7227 -0.83776" armature="0.02"/>
+              <geom class="dog/visual" material="dog/gray" mesh="dog/calf_mirror_0"/>
+              <geom class="dog/visual" material="dog/black" mesh="dog/calf_mirror_1"/>
+              <geom name="dog/FR_calf1_collision" class="dog/collision" size="0.013 0.06" pos="0.01 0 -0.06" quat="0.995004 0 -0.0998334 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+              <geom name="dog/FR_calf2_collision" class="dog/collision" size="0.011 0.0325" pos="0.02 0 -0.148" quat="0.999688 0 0.0249974 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+              <geom class="dog/visual" pos="0 0 -0.213" quat="1 0 0 0" material="dog/black" mesh="dog/foot"/>
+              <geom name="dog/FR_foot_collision" class="dog/collision" size="0.022" pos="0 0 -0.213" conaffinity="0" condim="3" friction="0.6" solimp="0.9 0.95 0.023"/>
+              <site name="dog/FR" pos="0 0 -0.213" size="0.022"/>
+            </body>
+          </body>
+        </body>
+        <body name="dog/RL_hip" pos="-0.1934 0.0465 0">
+          <inertial pos="0.0054 0.00194 -0.000105" quat="0.505462 0.498237 0.497014 0.499245" mass="0.678" diaginertia="0.00088403 0.000596003 0.000479967"/>
+          <joint name="dog/RL_hip_joint" pos="0 0 0" axis="1 0 0" range="-1.0472 1.0472" armature="0.01"/>
+          <geom class="dog/visual" quat="4.63268e-05 0 1 0" material="dog/metal" mesh="dog/hip_0"/>
+          <geom class="dog/visual" quat="4.63268e-05 0 1 0" material="dog/gray" mesh="dog/hip_1"/>
+          <geom name="dog/RL_hip_collision" class="dog/collision" size="0.046 0.02" pos="0 0.08 0" quat="0.707107 0.707107 0 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+          <body name="dog/RL_thigh" pos="0 0.0955 0">
+            <inertial pos="-0.00374 -0.0223 -0.0327" quat="0.829533 0.0847635 -0.0200632 0.551623" mass="1.152" diaginertia="0.00594973 0.00584149 0.000878787"/>
+            <joint name="dog/RL_thigh_joint" pos="0 0 0" axis="0 1 0" range="-0.5236 4.5379" armature="0.01"/>
+            <geom class="dog/visual" material="dog/metal" mesh="dog/thigh_0"/>
+            <geom class="dog/visual" material="dog/gray" mesh="dog/thigh_1"/>
+            <geom name="dog/RL_thigh_collision" class="dog/collision" size="0.1065 0.01225 0.017" pos="0 0 -0.1065" quat="0.707107 0 0.707107 0" type="box" conaffinity="0" condim="1" priority="0"/>
+            <body name="dog/RL_calf" pos="0 0 -0.213">
+              <inertial pos="0.00629595 -0.000622121 -0.141417" quat="0.710672 0.00154099 -0.00450087 0.703508" mass="0.241352" diaginertia="0.0014901 0.00146356 5.31397e-05"/>
+              <joint name="dog/RL_calf_joint" pos="0 0 0" axis="0 1 0" range="-2.7227 -0.83776" armature="0.02"/>
+              <geom class="dog/visual" material="dog/gray" mesh="dog/calf_0"/>
+              <geom class="dog/visual" material="dog/black" mesh="dog/calf_1"/>
+              <geom name="dog/RL_calf1_collision" class="dog/collision" size="0.013 0.06" pos="0.01 0 -0.06" quat="0.995004 0 -0.0998334 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+              <geom name="dog/RL_calf2_collision" class="dog/collision" size="0.011 0.0325" pos="0.02 0 -0.148" quat="0.999688 0 0.0249974 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+              <geom class="dog/visual" pos="0 0 -0.213" quat="1 0 0 0" material="dog/black" mesh="dog/foot"/>
+              <geom name="dog/RL_foot_collision" class="dog/collision" size="0.022" pos="0 0 -0.213" conaffinity="0" condim="3" friction="0.6" solimp="0.9 0.95 0.023"/>
+              <site name="dog/RL" pos="0 0 -0.213" size="0.022"/>
+            </body>
+          </body>
+        </body>
+        <body name="dog/RR_hip" pos="-0.1934 -0.0465 0">
+          <inertial pos="0.0054 -0.00194 -0.000105" quat="0.499245 0.497014 0.498237 0.505462" mass="0.678" diaginertia="0.00088403 0.000596003 0.000479967"/>
+          <joint name="dog/RR_hip_joint" pos="0 0 0" axis="1 0 0" range="-1.0472 1.0472" armature="0.01"/>
+          <geom class="dog/visual" quat="2.14617e-09 4.63268e-05 4.63268e-05 -1" material="dog/metal" mesh="dog/hip_0"/>
+          <geom class="dog/visual" quat="2.14617e-09 4.63268e-05 4.63268e-05 -1" material="dog/gray" mesh="dog/hip_1"/>
+          <geom name="dog/RR_hip_collision" class="dog/collision" size="0.046 0.02" pos="0 -0.08 0" quat="0.707107 0.707107 0 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+          <body name="dog/RR_thigh" pos="0 -0.0955 0">
+            <inertial pos="-0.00374 0.0223 -0.0327" quat="0.551623 -0.0200632 0.0847635 0.829533" mass="1.152" diaginertia="0.00594973 0.00584149 0.000878787"/>
+            <joint name="dog/RR_thigh_joint" pos="0 0 0" axis="0 1 0" range="-0.5236 4.5379" armature="0.01"/>
+            <geom class="dog/visual" material="dog/metal" mesh="dog/thigh_mirror_0"/>
+            <geom class="dog/visual" material="dog/gray" mesh="dog/thigh_mirror_1"/>
+            <geom name="dog/RR_thigh_collision" class="dog/collision" size="0.1065 0.01225 0.017" pos="0 0 -0.1065" quat="0.707107 0 0.707107 0" type="box" conaffinity="0" condim="1" priority="0"/>
+            <body name="dog/RR_calf" pos="0 0 -0.213">
+              <inertial pos="0.00629595 0.000622121 -0.141417" quat="0.703508 -0.00450087 0.00154099 0.710672" mass="0.241352" diaginertia="0.0014901 0.00146356 5.31397e-05"/>
+              <joint name="dog/RR_calf_joint" pos="0 0 0" axis="0 1 0" range="-2.7227 -0.83776" armature="0.02"/>
+              <geom class="dog/visual" material="dog/gray" mesh="dog/calf_mirror_0"/>
+              <geom class="dog/visual" material="dog/black" mesh="dog/calf_mirror_1"/>
+              <geom name="dog/RR_calf1_collision" class="dog/collision" size="0.013 0.06" pos="0.01 0 -0.06" quat="0.995004 0 -0.0998334 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+              <geom name="dog/RR_calf2_collision" class="dog/collision" size="0.011 0.0325" pos="0.02 0 -0.148" quat="0.999688 0 0.0249974 0" type="cylinder" conaffinity="0" condim="1" priority="0"/>
+              <geom class="dog/visual" pos="0 0 -0.213" quat="1 0 0 0" material="dog/black" mesh="dog/foot"/>
+              <geom name="dog/RR_foot_collision" class="dog/collision" size="0.022" pos="0 0 -0.213" conaffinity="0" condim="3" friction="0.6" solimp="0.9 0.95 0.023"/>
+              <site name="dog/RR" pos="0 0 -0.213" size="0.022"/>
+            </body>
+          </body>
+        </body>
+      </body>
+    </frame>
+    <frame name="bird_mount">
+      <body name="bird/base_link" childclass="bird/x2">
+        <joint type="free"/>
+        <geom class="bird/visual" quat="0 0 0.707107 0.707107" mass="0" material="bird/phong3SG" mesh="bird/X2_lowpoly"/>
+        <geom class="bird/collision" size="0.06 0.027 0.02" pos="0.04 0 0.02" mass="0"/>
+        <geom class="bird/collision" size="0.06 0.027 0.02" pos="0.04 0 0.06" mass="0"/>
+        <geom class="bird/collision" size="0.05 0.027 0.02" pos="-0.07 0 0.065" mass="0"/>
+        <geom class="bird/collision" size="0.023 0.017 0.01" pos="-0.137 0.008 0.065" quat="0.707107 0 0 0.707107" mass="0"/>
+        <geom name="bird/rotor1" class="bird/rotor" pos="-0.14 -0.18 0.05" mass="0.25"/>
+        <geom name="bird/rotor2" class="bird/rotor" pos="-0.14 0.18 0.05" mass="0.25"/>
+        <geom name="bird/rotor3" class="bird/rotor" pos="0.14 0.18 0.08" mass="0.25"/>
+        <geom name="bird/rotor4" class="bird/rotor" pos="0.14 -0.18 0.08" mass="0.25"/>
+        <geom class="bird/visual" size="0.16 0.04 0.02" pos="0 0 0.02" type="ellipsoid" mass="0.325" material="bird/invisible"/>
+        <site name="bird/imu" pos="0 0 0.02"/>
+        <site name="bird/thrust1" pos="-0.14 -0.18 0.05"/>
+        <site name="bird/thrust2" pos="-0.14 0.18 0.05"/>
+        <site name="bird/thrust3" pos="0.14 0.18 0.08"/>
+        <site name="bird/thrust4" pos="0.14 -0.18 0.08"/>
+        <camera name="bird/track" pos="-1 0 0.5" quat="0.601501 0.371748 -0.371748 -0.601501" mode="trackcom"/>
+        <camera name="bird/gimbal_rgb" pos="0.14 0 -0.02" quat="0.674381 0.212628 -0.212628 -0.674381" fovy="65"/>
+        <camera name="bird/stereo_depth" pos="0.12 0 -0.03" quat="0.683012 0.183017 -0.183017 -0.683012" fovy="65"/>
+      </body>
+    </frame>
+  </worldbody>
+
+  <actuator>
+    <general name="dog/FL_hip_joint" joint="dog/FL_hip_joint" ctrllimited="true" ctrlrange="-23.5 23.5" forcelimited="true" forcerange="-23.5 23.5"/>
+    <general name="dog/FR_hip_joint" joint="dog/FR_hip_joint" ctrllimited="true" ctrlrange="-23.5 23.5" forcelimited="true" forcerange="-23.5 23.5"/>
+    <general name="dog/RL_hip_joint" joint="dog/RL_hip_joint" ctrllimited="true" ctrlrange="-23.5 23.5" forcelimited="true" forcerange="-23.5 23.5"/>
+    <general name="dog/RR_hip_joint" joint="dog/RR_hip_joint" ctrllimited="true" ctrlrange="-23.5 23.5" forcelimited="true" forcerange="-23.5 23.5"/>
+    <general name="dog/FL_thigh_joint" joint="dog/FL_thigh_joint" ctrllimited="true" ctrlrange="-23.5 23.5" forcelimited="true" forcerange="-23.5 23.5"/>
+    <general name="dog/FR_thigh_joint" joint="dog/FR_thigh_joint" ctrllimited="true" ctrlrange="-23.5 23.5" forcelimited="true" forcerange="-23.5 23.5"/>
+    <general name="dog/RL_thigh_joint" joint="dog/RL_thigh_joint" ctrllimited="true" ctrlrange="-23.5 23.5" forcelimited="true" forcerange="-23.5 23.5"/>
+    <general name="dog/RR_thigh_joint" joint="dog/RR_thigh_joint" ctrllimited="true" ctrlrange="-23.5 23.5" forcelimited="true" forcerange="-23.5 23.5"/>
+    <general name="dog/FL_calf_joint" joint="dog/FL_calf_joint" ctrllimited="true" ctrlrange="-45 45" forcelimited="true" forcerange="-45 45"/>
+    <general name="dog/FR_calf_joint" joint="dog/FR_calf_joint" ctrllimited="true" ctrlrange="-45 45" forcelimited="true" forcerange="-45 45"/>
+    <general name="dog/RL_calf_joint" joint="dog/RL_calf_joint" ctrllimited="true" ctrlrange="-45 45" forcelimited="true" forcerange="-45 45"/>
+    <general name="dog/RR_calf_joint" joint="dog/RR_calf_joint" ctrllimited="true" ctrlrange="-45 45" forcelimited="true" forcerange="-45 45"/>
+    <general name="bird/thrust1" class="bird/x2" site="bird/thrust1" gear="0 0 1 0 0 -0.0201"/>
+    <general name="bird/thrust2" class="bird/x2" site="bird/thrust2" gear="0 0 1 0 0 0.0201"/>
+    <general name="bird/thrust3" class="bird/x2" site="bird/thrust3" gear="0 0 1 0 0 -0.0201"/>
+    <general name="bird/thrust4" class="bird/x2" site="bird/thrust4" gear="0 0 1 0 0 0.0201"/>
+  </actuator>
+
+  <sensor>
+    <gyro site="dog/imu" name="dog/imu_ang_vel"/>
+    <velocimeter site="dog/imu" name="dog/imu_lin_vel"/>
+    <accelerometer site="dog/imu" name="dog/imu_lin_acc"/>
+    <subtreeangmom body="dog/base_link" name="dog/root_angmom"/>
+    <gyro site="bird/imu" name="bird/body_gyro"/>
+    <accelerometer site="bird/imu" name="bird/body_linacc"/>
+    <framequat objtype="site" objname="bird/imu" name="bird/body_quat"/>
+  </sensor>
+</mujoco>

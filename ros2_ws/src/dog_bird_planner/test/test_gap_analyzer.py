@@ -117,8 +117,8 @@ def test_measures_gap_purely_from_fine_grid_map():
     assert abs(res_b.measured_width_m - 0.45) <= 0.06, res_b
     assert abs(res_b.measured_drop_m - 0.25) <= 0.04, res_b
     assert res_b.takeoff_pose is not None and res_b.landing_target is not None
-    assert abs(res_b.takeoff_pose[0] - 3.70) <= 0.08
-    assert abs(res_b.landing_target[0] - 4.90) <= 0.08
+    assert abs(res_b.takeoff_pose[0] - 3.76) <= 0.08
+    assert abs(res_b.landing_target[0] - 4.85) <= 0.08
 
     # 2. Unjumpable wide Gap A (0.80 m, 0.25 m drop, 0.02 m rough) -> REFUSE.
     gm_a = _make_gap_grid_map(gap_width=0.80, drop=0.25, roughness=0.02)
@@ -146,8 +146,8 @@ def test_rotated_gap_heading_measurement():
     assert res.decision == RouteDecision.DECISION_JUMP, res
     assert abs(res.measured_width_m - 0.45) <= 0.06
     assert res.takeoff_pose is not None and res.landing_target is not None
-    assert abs(res.takeoff_pose[1] - 1.70) <= 0.08
-    assert abs(res.landing_target[1] - 2.90) <= 0.08
+    assert abs(res.takeoff_pose[1] - 1.76) <= 0.08
+    assert abs(res.landing_target[1] - 2.85) <= 0.08
 
 
 def test_real_stage3_npz_map_assesses_as_jumpable():

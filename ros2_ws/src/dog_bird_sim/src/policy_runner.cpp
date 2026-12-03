@@ -15,6 +15,7 @@ constexpr double kWalkScale = 0.25;
 constexpr double kJumpScale = 0.50;
 constexpr double kJumpClip = 6.0;
 constexpr double kPhasePeriod = 0.6;
+constexpr double kGo2BodyWeightN = 15.0 * 9.81;  // 147.15 N
 
 double wrap_to_pi(double a) {
   a = std::fmod(a + M_PI, 2.0 * M_PI);
@@ -148,13 +149,18 @@ void PolicyRunner::bind(
     throw std::runtime_error("PolicyRunner: expected 12 Go2 actuators, found " + std::to_string(act_idx));
   }
 
-  // Cache failure contact geom IDs.
+  // Cache failure contact geom IDs and foot collision geom IDs.
   failure_geom_ids_.clear();
   for (int g = 0; g < model->ngeom; ++g) {
     const char* gname = mj_id2name(model, mjOBJ_GEOM, g);
     if (gname && is_failure_contact_geom_name(gname)) {
       failure_geom_ids_.push_back(g);
     }
+  }
+  const std::array<const char*, 4> foot_names = {
+      "FL_foot_collision", "FR_foot_collision", "RL_foot_collision", "RR_foot_collision"};
+  for (size_t i = 0; i < 4; ++i) {
+    foot_geom_ids_[i] = mj_name2id(model, mjOBJ_GEOM, (prefix + foot_names[i]).c_str());
   }
 
   q_target_jnt_ = default_jnt_pos_;
@@ -200,6 +206,7 @@ void PolicyRunner::reset(const mjModel* model, mjData* data, double x, double y,
   walk_time_s_ = 0.0;
   jump_step_count_ = 0;
   had_failure_contact_ = false;
+  safety_telemetry_ = {};
 }
 
 void PolicyRunner::set_walk_cmd(const WalkCmd& cmd) {
@@ -466,17 +473,28 @@ void PolicyRunner::compute_control_step(
 
 void PolicyRunner::apply_dc_motors(const mjModel* model, mjData* data) {
   (void)model;
+  double max_torque_pct = 0.0;
+  double max_vel_pct = 0.0;
+  double total_power_w = 0.0;
   for (int i = 0; i < 12; ++i) {
     const int ji = act_jnt_idx_[i];
     const double q = data->qpos[jnt_qpos_adr_[ji]];
     const double qd = data->qvel[jnt_dof_adr_[ji]];
-    data->ctrl[act_ids_[i]] = dc_motor_torque(
+    const double tau = dc_motor_torque(
         q, qd, q_target_jnt_[ji], kp_[i], kd_[i], effort_lim_[i], vel_lim_[i], sat_effort_[i]);
+    data->ctrl[act_ids_[i]] = tau;
+    max_torque_pct = std::max(max_torque_pct, std::abs(tau) / effort_lim_[i] * 100.0);
+    max_vel_pct = std::max(max_vel_pct, std::abs(qd) / vel_lim_[i] * 100.0);
+    total_power_w += std::abs(tau * qd);
   }
+  safety_telemetry_.peak_torque_pct = std::max(safety_telemetry_.peak_torque_pct, max_torque_pct);
+  safety_telemetry_.peak_vel_pct = std::max(safety_telemetry_.peak_vel_pct, max_vel_pct);
+  safety_telemetry_.peak_power_w = std::max(safety_telemetry_.peak_power_w, total_power_w);
 }
 
 void PolicyRunner::check_contacts(const mjModel* model, const mjData* data) {
   if (terrain_body_id_ < 0) return;
+  std::array<double, 4> foot_grf = {0.0, 0.0, 0.0, 0.0};
   for (int i = 0; i < data->ncon; ++i) {
     const int g1 = data->contact[i].geom1;
     const int g2 = data->contact[i].geom2;
@@ -486,6 +504,26 @@ void PolicyRunner::check_contacts(const mjModel* model, const mjData* data) {
         (g2_fail && model->geom_bodyid[g1] == terrain_body_id_)) {
       had_failure_contact_ = true;
     }
+    int foot_idx = -1;
+    if (model->geom_bodyid[g2] == terrain_body_id_) {
+      for (int f = 0; f < 4; ++f) {
+        if (foot_geom_ids_[f] >= 0 && g1 == foot_geom_ids_[f]) foot_idx = f;
+      }
+    } else if (model->geom_bodyid[g1] == terrain_body_id_) {
+      for (int f = 0; f < 4; ++f) {
+        if (foot_geom_ids_[f] >= 0 && g2 == foot_geom_ids_[f]) foot_idx = f;
+      }
+    }
+    if (foot_idx >= 0) {
+      mjtNum cforce[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+      mj_contactForce(model, data, i, cforce);
+      foot_grf[foot_idx] += std::sqrt(cforce[0] * cforce[0] + cforce[1] * cforce[1] + cforce[2] * cforce[2]);
+    }
+  }
+  const double peak_foot = *std::max_element(foot_grf.begin(), foot_grf.end());
+  if (peak_foot > safety_telemetry_.peak_foot_grf_n) {
+    safety_telemetry_.peak_foot_grf_n = peak_foot;
+    safety_telemetry_.peak_foot_grf_bw = peak_foot / kGo2BodyWeightN;
   }
 }
 

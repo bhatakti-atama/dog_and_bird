@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import copy
 import math
+import statistics
 import time
 
 import rclpy
@@ -134,6 +136,66 @@ def check_map_readiness(
         and land_var <= max_mean_var
     )
     return ready, stats
+
+
+def align_map_z_datum(
+    grid_map: GridMap,
+    takeoff_xy: tuple[float, float],
+    jump_yaw: float = 0.0,
+) -> GridMap:
+    """Shift frozen GridMap elevation so Dog's take-off stance sits at z = 0.0 (cancels Bird VIO z-drift)."""
+    if "elevation" not in grid_map.layers:
+        return grid_map
+    elev_idx = grid_map.layers.index("elevation")
+    src_idx = grid_map.layers.index("source") if "source" in grid_map.layers else -1
+    elev_arr = grid_map.data[elev_idx]
+    if len(elev_arr.layout.dim) < 2:
+        return grid_map
+    cols = int(elev_arr.layout.dim[0].size)
+    rows = int(elev_arr.layout.dim[1].size)
+    res = float(grid_map.info.resolution)
+    if rows <= 0 or cols <= 0 or res <= 0.0 or len(elev_arr.data) < rows * cols:
+        return grid_map
+    src_data = grid_map.data[src_idx].data if (src_idx >= 0 and len(grid_map.data[src_idx].data) >= rows * cols) else None
+
+    cx = float(grid_map.info.pose.position.x)
+    cy = float(grid_map.info.pose.position.y)
+    lx = float(grid_map.info.length_x)
+    ly = float(grid_map.info.length_y)
+    cos_y, sin_y = math.cos(jump_yaw), math.sin(jump_yaw)
+
+    samples: list[float] = []
+    u = -0.25
+    while u <= 0.20 + 1e-6:
+        v = -0.25
+        while v <= 0.25 + 1e-6:
+            wx = takeoff_xy[0] + cos_y * u - sin_y * v
+            wy = takeoff_xy[1] + sin_y * u + cos_y * v
+            r = int(math.floor(((cx + 0.5 * lx) - wx) / res))
+            c = int(math.floor(((cy + 0.5 * ly) - wy) / res))
+            if 0 <= r < rows and 0 <= c < cols:
+                idx = c * rows + r
+                z = float(elev_arr.data[idx])
+                if math.isfinite(z):
+                    # When `source` layer is present, estimate Bird VIO z-drift only from Bird-only cells
+                    # (source == 2) so Dog's EKF z-offset on LiDAR-only Go2 X does not shift Bird's landing.
+                    if src_data is None or (math.isfinite(src_data[idx]) and 1.5 <= src_data[idx] <= 2.5):
+                        samples.append(z)
+            v += res
+        u += res
+
+    if len(samples) < 4:
+        return grid_map
+
+    z_offset = statistics.median(samples)
+    if not math.isfinite(z_offset) or abs(z_offset) < 0.04:
+        return grid_map
+
+    aligned = copy.deepcopy(grid_map)
+    aligned.data[elev_idx].data = [
+        (float(v) - z_offset) if math.isfinite(v) else v for v in aligned.data[elev_idx].data
+    ]
+    return aligned
 
 
 class DogCommander(Node):
@@ -298,7 +360,7 @@ class DogCommander(Node):
         fb.phase = Jump.Feedback.PHASE_FREEZING_MAP
         fb.distance_to_takeoff_m = 0.0
         goal_handle.publish_feedback(fb)
-        frozen = self._fused_map
+        frozen = align_map_z_datum(self._fused_map, (p_to.x, p_to.y), gyaw)
         self._jump_map_pub.publish(frozen)
         time.sleep(0.05)
         self._jump_cmd_pub.publish(goal.landing_target)
@@ -355,7 +417,8 @@ def main(args=None) -> None:
         executor.spin()
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == "__main__":

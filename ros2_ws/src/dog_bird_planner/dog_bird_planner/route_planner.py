@@ -74,15 +74,18 @@ def compute_survey_waypoints(mission: MissionConfig) -> list[tuple[float, float,
     y_mid = 0.5 * (y_min + y_max)
     z = max(4.0, min(5.5, mission.survey_altitude_m))
 
-    # 3 hover points: west-center (start/plateau), center-north (Route A corridor), center-south (Route B corridor).
-    # Bird's gimbal pitches ~45 deg down along +X, so standing ~1.5 m west of the mid-canyon looks straight across it.
+    # 3 hover points covering the route envelope; orient yaw along the general start -> target travel heading.
     x_cam = max(x_min, x_mid - 1.5)
     y_hi = y_mid + 0.30 * (y_max - y_min)
     y_lo = y_mid - 0.30 * (y_max - y_min)
+    start_xy = mission.routes[0].waypoints[0] if (mission.routes and mission.routes[0].waypoints) else (x_min, y_mid)
+    dx_m = mission.target_xyz_yaw[0] - start_xy[0]
+    dy_m = mission.target_xyz_yaw[1] - start_xy[1]
+    survey_yaw = math.atan2(dy_m, dx_m) if math.hypot(dx_m, dy_m) > 1e-3 else 0.0
     return [
-        (x_cam, y_hi, z, 0.0),
-        (x_mid, y_lo, z, 0.0),
-        (x_cam, y_lo, z, 0.0),
+        (x_cam, y_hi, z, survey_yaw),
+        (x_mid, y_lo, z, survey_yaw),
+        (x_cam, y_lo, z, survey_yaw),
     ]
 
 

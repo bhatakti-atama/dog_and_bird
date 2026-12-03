@@ -154,3 +154,74 @@ def test_stage4_mission_scene_loads_and_passes_visibility_and_limits(tmp_path):
     assert rep_occ.landing_lidar_hits == 0, rep_occ
     assert rep_occ.landing_depth_hits == 0, rep_occ
     assert rep_occ.bird_landing_hits >= 50, rep_occ
+
+
+def test_stage5_showcase_scene_passes_strict_zero_hit_visibility():
+    from build_stage2_scene import check_scene_visibility
+
+    cfg = load_robot_config(DEFAULT_ROBOT_CONFIG)
+    showcase_xml = Path(__file__).resolve().parents[1] / "scenes" / "stage5_showcase_canyon.xml"
+    assert showcase_xml.is_file(), f"Missing Stage 5 showcase scene {showcase_xml}"
+
+    m = mujoco.MjModel.from_xml_path(str(showcase_xml))
+    checked = 0
+    for j in range(m.njnt):
+        name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_JOINT, j) or ""
+        if not name.startswith("dog/"):
+            continue
+        group = group_for_joint(name.removeprefix("dog/"))
+        if group is None:
+            continue
+        lo, hi = (math.radians(v) for v in cfg.joints[group].range_deg)
+        assert m.jnt_range[j][0] >= lo - 1e-6 and m.jnt_range[j][1] <= hi + 1e-6, name
+        checked += 1
+    assert checked == 12
+
+    rep = check_scene_visibility(
+        showcase_xml,
+        takeoff_xy=(3.70, -3.0),
+        near_edge_x_range=(3.75, 4.02),
+        landing_x_range=(4.51, 5.25),
+        landing_z=-0.40,
+        landing_z_tol=0.06,
+        bird_scout_xyz=(4.35, -3.0, 1.60),
+    )
+    assert rep.near_edge_lidar_hits >= 20, rep
+    assert rep.landing_lidar_hits == 0, f"Stage 5 showcase leaked L1 hits onto landing: {rep}"
+    assert rep.landing_depth_hits == 0, f"Stage 5 showcase leaked D435i hits onto landing: {rep}"
+    assert rep.bird_landing_hits >= 50, rep
+
+
+def test_eval_world_gen_rejects_unoccluded_worlds(tmp_path):
+    import pytest
+    from eval_world_gen import VisibilityViolationError, generate_eval_world
+
+    # Unoccluded world must be rejected mechanically.
+    with pytest.raises(VisibilityViolationError):
+        generate_eval_world(
+            tmp_path / "unoccluded.xml",
+            gap_width=0.45,
+            drop=0.40,
+            roughness=0.02,
+            approach_yaw_deg=0.0,
+            x_near_jitter=0.023,
+            occluder_lip_z_top=None,
+            seed=7,
+        )
+
+    # Occluded, rotated, non-grid-aligned world must pass strict 0-hit visibility.
+    xml_path, rep = generate_eval_world(
+        tmp_path / "occluded_rot.xml",
+        gap_width=0.45,
+        drop=0.40,
+        roughness=0.02,
+        approach_yaw_deg=15.0,
+        x_near_jitter=0.037,
+        occluder_lip_z_top=0.14,
+        seed=7,
+    )
+    assert xml_path.is_file()
+    assert rep.near_edge_lidar_hits >= 20, rep
+    assert rep.landing_lidar_hits == 0, rep
+    assert rep.landing_depth_hits == 0, rep
+    assert rep.bird_landing_hits >= 50, rep

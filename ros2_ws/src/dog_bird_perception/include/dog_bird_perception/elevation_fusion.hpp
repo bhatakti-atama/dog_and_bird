@@ -27,6 +27,7 @@ struct FusionConfig {
   double dog_box_half_y{0.28};
   double dog_box_min_z{-0.22};
   double dog_box_max_z{0.35};
+  double cliff_jump_threshold_m{0.45};
 };
 
 class ElevationFusionGrid {

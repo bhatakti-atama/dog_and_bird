@@ -187,13 +187,19 @@ MujocoSimNode::~MujocoSimNode() {
     std::ofstream ofs(eval_summary_path_);
     if (ofs) {
       const int rq = policy_runner_.root_qpos_adr();
+      const auto& tel = policy_runner_.safety_telemetry();
       auto safe = [](double v) { return std::isfinite(v) ? v : 0.0; };
       ofs << std::fixed << std::setprecision(6)
           << "{\n"
           << "  \"sim_time\": " << safe(data_->time) << ",\n"
           << "  \"final_dog_xyz\": [" << safe(data_->qpos[rq + 0]) << ", "
           << safe(data_->qpos[rq + 1]) << ", " << safe(data_->qpos[rq + 2]) << "],\n"
-          << "  \"had_failure_contact\": " << (policy_runner_.had_failure_contact() ? "true" : "false") << "\n"
+          << "  \"had_failure_contact\": " << (policy_runner_.had_failure_contact() ? "true" : "false") << ",\n"
+          << "  \"peak_foot_grf_n\": " << safe(tel.peak_foot_grf_n) << ",\n"
+          << "  \"peak_foot_grf_bw\": " << safe(tel.peak_foot_grf_bw) << ",\n"
+          << "  \"peak_torque_pct\": " << safe(tel.peak_torque_pct) << ",\n"
+          << "  \"peak_vel_pct\": " << safe(tel.peak_vel_pct) << ",\n"
+          << "  \"peak_power_w\": " << safe(tel.peak_power_w) << "\n"
           << "}\n";
     }
   }

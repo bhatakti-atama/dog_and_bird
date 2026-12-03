@@ -70,6 +70,16 @@ void ElevationFusionGrid::update_cell(
     return;
   }
 
+  // Cliff-aware outlier gate (anti-dilation):
+  // Once a lower pit/cliff cell has strong multi-observation support (var_ref < 0.25 * v_meas),
+  // reject stray higher edge-spill returns (z > elev_ref + thresh) so cliffs never dilate into thin air.
+  if (cfg_.cliff_jump_threshold_m > 0.0) {
+    const float thresh = static_cast<float>(cfg_.cliff_jump_threshold_m);
+    if (z > elev_ref + thresh && var_ref < 0.25f * v_meas) {
+      return;
+    }
+  }
+
   const float w_old = 1.0f / std::max(min_var, var_ref);
   const float w_new = 1.0f / v_meas;
   const float w_sum = w_old + w_new;

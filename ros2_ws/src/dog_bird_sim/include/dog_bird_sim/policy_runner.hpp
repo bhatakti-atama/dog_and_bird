@@ -34,6 +34,14 @@ struct JumpTarget {
   double hold_time_s{0.5};
 };
 
+struct SafetyTelemetry {
+  double peak_foot_grf_n{0.0};
+  double peak_foot_grf_bw{0.0};
+  double peak_torque_pct{0.0};
+  double peak_vel_pct{0.0};
+  double peak_power_w{0.0};
+};
+
 /// In-process 50 Hz ONNX policy runner for both DogBird-GO2-Walk and DogBird-GO2-StandJump.
 /// Runs in lockstep with the 200 Hz MuJoCo physics loop using exact sim2sim.py DC-motor math.
 class PolicyRunner {
@@ -77,6 +85,8 @@ class PolicyRunner {
 
   bool had_failure_contact() const { return had_failure_contact_; }
   void clear_failure_contact() { had_failure_contact_ = false; }
+  const SafetyTelemetry& safety_telemetry() const { return safety_telemetry_; }
+  void reset_safety_telemetry() { safety_telemetry_ = {}; }
 
   const std::vector<std::string>& joint_names() const { return joint_names_; }
   const std::array<int, 12>& jnt_qpos_adr() const { return jnt_qpos_adr_; }
@@ -129,6 +139,7 @@ class PolicyRunner {
   double stand_z_{0.32};
 
   std::vector<int> failure_geom_ids_;
+  std::array<int, 4> foot_geom_ids_{-1, -1, -1, -1};
 
   // 11 (y) x 25 (x) = 275 scan grid matching stand_jump.py
   std::vector<double> grid_x_;
@@ -141,6 +152,7 @@ class PolicyRunner {
   double walk_time_s_{0.0};
   int jump_step_count_{0};
   bool had_failure_contact_{false};
+  SafetyTelemetry safety_telemetry_{};
 
   // Frozen GridMap cache (stored in plain vectors for fast lock-free sampling inside 50 Hz loop).
   bool has_frozen_map_{false};

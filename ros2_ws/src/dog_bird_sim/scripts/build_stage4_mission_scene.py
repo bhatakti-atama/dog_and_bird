@@ -321,6 +321,8 @@ def main() -> int:
     ap.add_argument("--roughness", type=float, default=0.02)
     ap.add_argument("--lip-z-top", type=float, default=None)
     ap.add_argument("--seed", type=int, default=4)
+    ap.add_argument("--require-blind-landing", action="store_true")
+    ap.add_argument("--skip-infeasible", action="store_true")
     args = ap.parse_args()
 
     p_main = build_stage4_mission_scene(
@@ -343,18 +345,26 @@ def main() -> int:
         bird_scout_xyz=(4.35, -3.0, 1.60),
     )
     print(f"Built Stage 4 mission scene: {p_main} (Gap B visibility: {rep})")
+    if args.require_blind_landing:
+        if rep.near_edge_lidar_hits < 20:
+            raise RuntimeError(f"Near-edge visibility failed: {rep}")
+        if rep.landing_lidar_hits > 0 or rep.landing_depth_hits > 0:
+            raise RuntimeError(f"Strict blind-landing visibility violated: {rep}")
+        if rep.bird_landing_hits < 50:
+            raise RuntimeError(f"Bird landing visibility failed: {rep}")
 
-    p_inf = build_stage4_mission_scene(
-        out_path=args.infeasible_out,
-        gap_a_width=args.gap_a_width,
-        gap_b_width=args.gap_a_width,  # both routes unjumpable
-        drop=args.drop,
-        roughness=args.roughness,
-        occluder_lip_z_top=args.lip_z_top,
-        seed=args.seed + 100,
-        model_name="dog_bird_stage4_infeasible",
-    )
-    print(f"Built Stage 4 infeasible scene: {p_inf}")
+    if not args.skip_infeasible:
+        p_inf = build_stage4_mission_scene(
+            out_path=args.infeasible_out,
+            gap_a_width=args.gap_a_width,
+            gap_b_width=args.gap_a_width,  # both routes unjumpable
+            drop=args.drop,
+            roughness=args.roughness,
+            occluder_lip_z_top=args.lip_z_top,
+            seed=args.seed + 100,
+            model_name="dog_bird_stage4_infeasible",
+        )
+        print(f"Built Stage 4 infeasible scene: {p_inf}")
     return 0
 
 

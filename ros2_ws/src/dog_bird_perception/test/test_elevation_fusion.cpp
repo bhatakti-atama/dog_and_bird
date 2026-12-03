@@ -118,3 +118,26 @@ TEST(ElevationFusionTest, RecenterClearsOldDataAndMovesGrid) {
   EXPECT_NEAR(grid.fused_map().atPosition("elevation", {4.82, -3.02}), -0.24f, 1e-5f);
   EXPECT_FLOAT_EQ(grid.fused_map().atPosition("source", {4.82, -3.02}), 2.0f);
 }
+
+TEST(ElevationFusionTest, CliffAwareGatePreventsPitSmearingPlateau) {
+  FusionConfig cfg;
+  cfg.resolution = 0.05;
+  cfg.length_x = 4.0;
+  cfg.length_y = 4.0;
+  cfg.center_x = 4.0;
+  cfg.center_y = 2.0;
+  cfg.cliff_jump_threshold_m = 0.45;
+  ElevationFusionGrid grid(cfg);
+
+  // Well-established pit cell (5 hits at z=-1.60), then stray L1 edge-spill at z=0.00 -> keep pit (no cliff dilation).
+  for (int i = 0; i < 5; ++i) {
+    ASSERT_TRUE(grid.integrate_point({4.01, 2.11, -1.60}, 0.001, PointSource::kBird));
+  }
+  ASSERT_TRUE(grid.integrate_point({4.01, 2.11, 0.00}, 0.001, PointSource::kDog));
+  EXPECT_NEAR(grid.fused_map().atPosition("elevation", {4.01, 2.11}), -1.60f, 1e-4f);
+
+  // Normal plateau cell (z=0.00) with close-by noisy return (z=0.04, < 0.45 m) still fuses via inverse-variance.
+  ASSERT_TRUE(grid.integrate_point({3.81, 2.01, 0.00}, 0.001, PointSource::kDog));
+  ASSERT_TRUE(grid.integrate_point({3.81, 2.01, 0.04}, 0.001, PointSource::kBird));
+  EXPECT_NEAR(grid.fused_map().atPosition("elevation", {3.81, 2.01}), 0.02f, 1e-4f);
+}

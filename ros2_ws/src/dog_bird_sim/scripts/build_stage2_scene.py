@@ -227,6 +227,7 @@ def check_scene_visibility(
     landing_z: float = -0.40,
     landing_z_tol: float = 0.04,
     bird_scout_xyz: tuple[float, float, float] = (4.35, 2.0, 1.60),
+    takeoff_yaw: float = 0.0,
 ) -> VisibilityReport:
     """Ray-cast Dog L1 LiDAR, Dog D435i depth camera, and Bird stereo depth from take-off/scout poses."""
     m = mujoco.MjModel.from_xml_path(str(xml_path))
@@ -240,8 +241,9 @@ def check_scene_visibility(
     dog_qadr = m.jnt_qposadr[dog_jnt]
     bird_qadr = m.jnt_qposadr[bird_jnt]
 
+    cy_q, sy_q = math.cos(0.5 * takeoff_yaw), math.sin(0.5 * takeoff_yaw)
     d.qpos[dog_qadr : dog_qadr + 3] = [takeoff_xy[0], takeoff_xy[1], takeoff_z]
-    d.qpos[dog_qadr + 3 : dog_qadr + 7] = [1.0, 0.0, 0.0, 0.0]
+    d.qpos[dog_qadr + 3 : dog_qadr + 7] = [cy_q, 0.0, 0.0, sy_q]
     j_idx = 0
     for j in range(m.njnt):
         jname = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_JOINT, j) or ""
@@ -250,25 +252,35 @@ def check_scene_visibility(
             j_idx += 1
 
     d.qpos[bird_qadr : bird_qadr + 3] = list(bird_scout_xyz)
-    d.qpos[bird_qadr + 3 : bird_qadr + 7] = [1.0, 0.0, 0.0, 0.0]
+    d.qpos[bird_qadr + 3 : bird_qadr + 7] = [cy_q, 0.0, 0.0, sy_q]
     mujoco.mj_forward(m, d)
     mujoco.mj_camlight(m, d)
 
     # Identify terrain body ID so we only count terrain hits (ignoring robot self-hits).
     terrain_body = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "terrain")
     geomgroup = np.array([1, 1, 1, 0, 0, 0], dtype=np.uint8)
+    cos_y, sin_y = math.cos(takeoff_yaw), math.sin(takeoff_yaw)
+
+    def _to_local_uv(pt: np.ndarray) -> tuple[float, float]:
+        dx = float(pt[0]) - takeoff_xy[0]
+        dy = float(pt[1]) - takeoff_xy[1]
+        u = takeoff_xy[0] + cos_y * dx + sin_y * dy
+        v = -sin_y * dx + cos_y * dy
+        return u, v
 
     def _is_landing_surface(pt: np.ndarray) -> bool:
+        u, v = _to_local_uv(pt)
         return (
-            landing_x_range[0] <= pt[0] <= landing_x_range[1]
-            and takeoff_xy[1] - 1.5 <= pt[1] <= takeoff_xy[1] + 1.5
+            landing_x_range[0] <= u <= landing_x_range[1]
+            and -1.5 <= v <= 1.5
             and abs(pt[2] - landing_z) <= landing_z_tol
         )
 
     def _is_near_edge(pt: np.ndarray) -> bool:
+        u, v = _to_local_uv(pt)
         return (
-            near_edge_x_range[0] <= pt[0] <= near_edge_x_range[1]
-            and takeoff_xy[1] - 0.8 <= pt[1] <= takeoff_xy[1] + 0.8
+            near_edge_x_range[0] <= u <= near_edge_x_range[1]
+            and -0.8 <= v <= 0.8
             and abs(pt[2]) <= 0.04
         )
 

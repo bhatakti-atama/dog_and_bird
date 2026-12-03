@@ -81,8 +81,8 @@ def assess_gap_from_grid_map(
     envelope: JumpEnvelope,
     *,
     scan_max_u: float = 2.6,
-    takeoff_standoff_m: float = 0.27,
-    landing_offset_m: float = 0.45,
+    takeoff_standoff_m: float = 0.24,
+    landing_offset_m: float = 0.40,
     min_foothold_score: float = 0.45,
     max_mean_var: float = 0.025,
     width_margin_m: float = 0.0,
@@ -253,11 +253,7 @@ def assess_gap_from_grid_map(
         )
 
     to_u = u_near - takeoff_standoff_m
-    # Keep jump span in rough_v4's trained sweet spot (~1.16 m from 0.25 m takeoff standoff on 0.40-0.45 m gaps).
-    if 0.35 <= measured_width <= 0.48:
-        land_u = to_u + 1.16
-    else:
-        land_u = u_land_center
+    land_u = u_land_center
     to_x, to_y = _to_world(dog_xy, jump_yaw, to_u, v_best)
     la_x, la_y = _to_world(dog_xy, jump_yaw, land_u, v_best)
     return GapAssessment(

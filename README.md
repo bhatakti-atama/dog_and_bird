@@ -39,11 +39,11 @@ It's built as a showcase that also holds up to research scrutiny. Everything run
 
 The work is built in stages that **each end in something you can show**, with the riskiest part (the jump itself) first. Early stages use clearly labelled *oracle* stand-ins (simulator ground truth in place of perception), so the full mission runs end to end from Stage 1. Each later stage swaps a stand-in for the real component. Evidence and the final video always run in real mode.
 
-### Where we are now (Stage 3 complete — rough landings & calibrated real-map jump policy)
+### Where we are now (Stage 4 complete — opening survey, refusals, detour & full autonomous mission)
 
-![Stage 3 mode:=real demo: Bird RGB escort & scout, Dog front RGB jumping onto uneven 20 cm rubble, and live source-colored /fused_map](docs/media/2026-12-01_plan-5-stage3-rough-jump/stage3_real_rough_jump.gif)
+![Stage 4 mode:=real full mission demo: opening survey, Gap A refusal, Route B detour, blind rough jump over Gap B, and GPS target arrival](docs/media/2026-12-03_plan-6-stage4-mission/stage4_mission_real.gif)
 
-*Stage 3 live ROS 2 Jazzy demo (**full `mode:=real`, zero `/ground_truth/*` subscribers**): Skydio X2 locks onto Go2's dorsal `tag36h11:0`, escorts Go2 to take-off, and shuttles ahead to map the uneven `0.04 m` 20 cm rubble landing (`0.94–1.19 cm` landing RMSE, `40 ms` Bird delay) while Go2 scans the near edge. Using the calibrated rough-landing jump policy (`rough_v4`, `0.055 cm` CPU–Warp parity), Go2 clears the `0.50 m / 0.25 m` rough gap with **0-N trunk/knee contact** — verified on both **Go2 EDU** (`0.085 m` err, `1.04×` RTF) and **Go2 X LiDAR-only** (`0.129 m` err, `1.00×` RTF). ([Stage 2b flat fusion demo](docs/media/2026-11-30_plan-4b-stage2b-fusion/stage2b_fusion_real.gif) · [Stage 2a pose demo](docs/media/2026-11-30_plan-4a-stage2a-pose/stage2a_real_pose_demo.gif) · [Stage 1 ORACLE demo](docs/media/2026-11-30_plan-3-stage1-oracle/stage1_oracle_demo.gif))*
+*Stage 4 live ROS 2 Jazzy demo (**full `mode:=real`, zero `/ground_truth/*` subscribers, zero hardcoded gap geometry**): Skydio X2 climbs to `z = 4.8 m` for an opening survey (`/bird/coarse_map`), ranks `route_A` #1, detects & scouts Gap A (`0.80 m`) and **refuses** it against [`config/jump_envelope.yaml`](config/jump_envelope.yaml), detours Go2 safely onto `route_B`, scouts & accepts Gap B (`0.45 m`, `0.25 m` drop, `0.02 m` uneven 20 cm rubble), executes a **0-N contact** blind jump, resumes walking, and reaches the GPS target — verified on **Go2 EDU** (`0.362 m` err, `0.99×` RTF), **Go2 X LiDAR-only** (`0.335 m` err, `0.99×` RTF), and an **infeasible** negative control (`0` jumps attempted). ([Stage 3 rough jump](docs/media/2026-12-01_plan-5-stage3-rough-jump/stage3_real_rough_jump.gif) · [Stage 2b flat fusion](docs/media/2026-11-30_plan-4b-stage2b-fusion/stage2b_fusion_real.gif) · [Stage 2a pose](docs/media/2026-11-30_plan-4a-stage2a-pose/stage2a_real_pose_demo.gif) · [Stage 1 ORACLE](docs/media/2026-11-30_plan-3-stage1-oracle/stage1_oracle_demo.gif))*
 
 What is built and verified so far:
 - **Plan 1 — Training foundations:** Built the isolated Python 3.11 `mjlab` (MuJoCo Warp) training stack outside ROS, locked real Go2 EDU actuator and joint limits in [`config/robots/go2_edu.yaml`](config/robots/go2_edu.yaml), implemented procedural gap-and-drop terrains with automatic landing-visibility checks, and benchmarked the off-the-shelf `parkour_mjlab` (PIE) baseline (max 0.30 m gap, with a run-up).
@@ -65,7 +65,11 @@ What is built and verified so far:
   - Added `rubble_patch_size = (1.8, 1.8)` (~5.5× fewer geoms) and `1e-6 m` cell-seam overlap; benchmarked `10 cm` vs `20 cm` VRAM (`20 cm` @ `2048` envs: `5.48 GB`, `45.8k steps/s`, 0 crashes).
   - Trained `rough_v4` (`0.055 cm` CPU–Warp parity) and updated [`config/jump_envelope.yaml`](config/jump_envelope.yaml) via a 105-cell × 50-trial 3D CPU MuJoCo sweep with calibrated map noise (`≥ 90%` up to `0.50 m` on flat & `0.02 m` rough; closed short-gap/deep-drop OOD cells). Trained `DogBird-GO2-Walk-Rough` (`walk_rough_v2`: `10/10` waypoint gate, `3/3` rough rubble/step traversal).
   - Generalised `dog_commander` & `bird_flight` for arbitrary jump headings and verified Stage 3 live `mode:=real` E2E (`0` GT subs) on `stage3_rough_gap_050.xml` for both **Go2 EDU** (`0.085 m` err, `1.19 cm` landing RMSE, `1.04×` RTF) and **Go2 X LiDAR-only** (`0.129 m` err, `0.94 cm` landing RMSE, `1.00×` RTF); `112/112` training + `36/36` ROS tests PASS.
-- **Next up (Stage 4 / Plan 6):** Opening survey, envelope-driven jump/refuse planner, candidate route switching, and full mission state machine.
+- **Plan 6 (Stage 4) — Opening survey, envelope planner, refusals, routes & full mission:**
+  - Extended `elevation_fusion_node` with `/fusion/anchor_center` recentering and `require_dog_self_filter` toggle so one C++ binary serves both the persistent `0.25 m` coarse survey map (`/bird/coarse_map`) and each gap-anchored `0.05 m` fine map (`/fused_map`).
+  - Added `SURVEY` and `JUMP_VANTAGE` modes in `bird_flight`, `JumpEnvelope` (`config/jump_envelope.yaml`), cliff-smear-immune `GapAnalyzer`, coarse `route_planner`, `mission_manager` (`RouteDecision`, `active_route`, `decision_marker`), `stage4_mission.launch.py`, and `stage4.rviz`.
+  - Verified full live `mode:=real` mission (`0` GT subs, zero hardcoded terrain) on **Go2 EDU** (`0.362 m` target err, 0-N contact, `0.99×` RTF), **Go2 X LiDAR-only** (`0.335 m` target err, 0-N contact, `0.99×` RTF), and **Infeasible** negative control (`MISSION_INFEASIBLE`, `0` jumps attempted); `50/50` ROS 2 + `84/84` training/visibility tests PASS.
+- **Next up (Stage 5 / Plan 7):** Large-batch split & end-to-end evaluation harness, 3-way map ablations, hardware-safety telemetry (GRF / torque / power), and polished showcase video.
 
 | Stage | Plans | Demo at the end | Status |
 | --- | --- | --- | --- |
@@ -74,7 +78,7 @@ What is built and verified so far:
 | 1. Both robots, wired up | 3. Simulator node, ROS, Bird companion flight | Bird follows the Dog; Dog walks and jumps using oracle map and pose; RViz | ✅ **Stage 1 done** (C++ MuJoCo 3.11 + ONNX walk/jump + 15 Hz EGL cameras + Bird PID + quarantine guard; live E2E ORACLE walk→freeze→0.50 m jump **PASS**, `0.073 m` err, `1.02×` RTF) |
 | 2. Real eyes | 4a. Sensors & real Dog pose · 4b. Map fusion | Map built live from both robots, coloured by source; jump on the real map | ✅ **Stage 2 done** (full `mode:=real`, `0` GT subs; C++ `grid_map` fusion `< 1.7 cm` RMSE, `40 ms` Bird delay; Go2 EDU & Go2 X LiDAR-only E2E **PASS**, `35/35` ROS tests) |
 | 3. Rough landings | 5. Full jump policy | Jumps onto rubble the Dog never saw | ✅ **Stage 3 done** (`rough_v4` calibrated on Stage 2 real maps, `0.055 cm` CPU–Warp parity; 3D `jump_envelope.yaml`; `walk_rough_v2`; live `mode:=real` rough E2E **PASS** on EDU & Go2 X, `112/112` training + `36/36` ROS tests) |
-| 4. Real decisions | 6. Survey, planner, mission | Full mission: survey, refuse a gap, detour, jump, reach the target | ⏳ |
+| 4. Real decisions | 6. Survey, planner, mission | Full mission: survey, refuse a gap, detour, jump, reach the target | ✅ **Stage 4 done** (dual-layer coarse + gap-anchored fine fusion, envelope refusal, safe detour, blind rough jump & GPS target in `mode:=real` **PASS** on EDU `0.362 m`, Go2 X `0.335 m`, and Infeasible `0` jumps; `50/50` ROS + `84/84` training/visibility tests) |
 | 5. Proof | 7. Evaluation and video | Evidence numbers and the polished video, in real mode | ⏳ |
 
 **After this milestone:** running jumps, which are the next milestone. Two stretch goals: an upward jump finale onto a higher ledge, and more personality in the Bird's flying.
@@ -91,8 +95,9 @@ What is built and verified so far:
 - **[Plan 4a](docs/plans/2026-11-30-plan-4a-sensors-dog-pose.md)** & **[Plan 4a lessons](docs/lessons/2026-11-30-plan-4a-sensors-dog-pose.md)**
 - **[Plan 4b](docs/plans/2026-11-30-plan-4b-map-fusion-real-mode.md)** & **[Plan 4b lessons](docs/lessons/2026-11-30-plan-4b-map-fusion-real-mode.md)**
 - **[Plan 5](docs/plans/2026-11-30-plan-5-rough-landings.md)** & **[Plan 5 lessons](docs/lessons/2026-12-01-plan-5-rough-landings.md)**
+- **[Plan 6](docs/plans/2026-12-03-plan-6-survey-planner-mission.md)** & **[Plan 6 lessons](docs/lessons/2026-12-03-plan-6-survey-planner-mission.md)**
 
-## Running Stage 3 (`mode:=real`, rough landings)
+## Running Stage 4 (`mode:=real`, full autonomous mission)
 
 ```bash
 # 1. Install pinned MuJoCo 3.11.0 + ONNX Runtime 1.22.0 C++ SDKs (outside git)
@@ -102,11 +107,11 @@ What is built and verified so far:
 source /opt/ros/jazzy/setup.bash
 cd ros2_ws && colcon build && source install/setup.bash
 
-# 3. Launch Stage 3 in full mode:=real (Go2 EDU, uneven 20 cm rubble landing + RViz)
-ros2 launch dog_bird_bringup stage3_real.launch.py mode:=real rviz:=true
+# 3. Launch Stage 4 full mission in mode:=real (Go2 EDU + RViz)
+ros2 launch dog_bird_bringup stage4_mission.launch.py mode:=real rviz:=true
 
 # Or Go2 X LiDAR-only mode (depth camera disabled):
-ros2 launch dog_bird_bringup stage3_real.launch.py mode:=real enable_dog_depth:=false rviz:=true
+ros2 launch dog_bird_bringup stage4_mission.launch.py mode:=real enable_dog_depth:=false rviz:=true
 ```
 
 ## Requirements

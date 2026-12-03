@@ -56,6 +56,7 @@ ElevationFusionNode::ElevationFusionNode(const rclcpp::NodeOptions& options)
   dog_depth_quad_coeff_ = declare_parameter<double>("dog_depth_quad_coeff", 0.0015);
   bird_depth_quad_coeff_ = declare_parameter<double>("bird_depth_quad_coeff", 0.002);
   bird_pose_sigma_m_ = declare_parameter<double>("bird_pose_sigma_m", 0.025);
+  require_dog_self_filter_ = declare_parameter<bool>("require_dog_self_filter", true);
   const double publish_hz = declare_parameter<double>("publish_hz", 5.0);
 
   grid_ = std::make_unique<ElevationFusionGrid>(cfg);
@@ -83,6 +84,13 @@ ElevationFusionNode::ElevationFusionNode(const rclcpp::NodeOptions& options)
       "/bird/depth/points", sensor_qos,
       [this](const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg) {
         on_cloud(msg, PointSource::kBird, SensorKind::kBirdDepth);
+      });
+  anchor_sub_ = create_subscription<geometry_msgs::msg::PointStamped>(
+      "/fusion/anchor_center", 10,
+      [this](const geometry_msgs::msg::PointStamped::ConstSharedPtr msg) {
+        std::lock_guard<std::mutex> lock(map_mutex_);
+        grid_->recenter(msg->point.x, msg->point.y);
+        RCLCPP_INFO(get_logger(), "elevation_fusion re-anchored to (%.2f, %.2f)", msg->point.x, msg->point.y);
       });
 
   reset_srv_ = create_service<std_srvs::srv::Trigger>(
@@ -144,8 +152,8 @@ void ElevationFusionNode::on_cloud(
     }
   }
 
-  // Never fuse Bird points without Dog self-filter TF, or Dog's chassis becomes a phantom bump.
-  if (src == PointSource::kBird && !has_dog_tf) {
+  // Never fuse Bird points without Dog self-filter TF on fine gap maps, or Dog's chassis becomes a phantom bump.
+  if (src == PointSource::kBird && require_dog_self_filter_ && !has_dog_tf) {
     return;
   }
 

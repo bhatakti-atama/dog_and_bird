@@ -31,6 +31,23 @@ void ElevationFusionGrid::reset() {
   bird_map_.clearAll();
 }
 
+void ElevationFusionGrid::recenter(double center_x, double center_y) {
+  if (!std::isfinite(center_x) || !std::isfinite(center_y)) {
+    return;
+  }
+  cfg_.center_x = center_x;
+  cfg_.center_y = center_y;
+  const grid_map::Length length(cfg_.length_x, cfg_.length_y);
+  const grid_map::Position center(cfg_.center_x, cfg_.center_y);
+  auto reinit = [&](grid_map::GridMap& m) {
+    m.setGeometry(length, cfg_.resolution, center);
+    m.clearAll();
+  };
+  reinit(fused_map_);
+  reinit(dog_map_);
+  reinit(bird_map_);
+}
+
 bool ElevationFusionGrid::is_inside_dog_box(
     const Eigen::Vector3d& p_map, const Eigen::Isometry3d& T_dog_map) const {
   const Eigen::Vector3d p_dog = T_dog_map * p_map;

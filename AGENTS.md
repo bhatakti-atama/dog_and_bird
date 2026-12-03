@@ -30,7 +30,7 @@ source /opt/ros/jazzy/setup.bash && colcon build && colcon test && colcon test-r
 
 `parkour_mjlab` (the PIE baseline) uses its own environment, `training/third_party/parkour_mjlab/.venv`. Run its scripts with `MUJOCO_GL=egl`.
 
-### Status and next steps (as of 2026-12-01)
+### Status and next steps (as of 2026-12-03)
 
 - **Design:** approved and committed on branch `design/bird-guided-blind-jump`. `main` was created from the design branch's tip, and feature branches **squash-merge** into `main` to keep git history clean. The original Gazebo-based project plan was superseded by `README.md` (details in the spec).
 - **Delivery sequence (seven plans across six demoable stages, riskiest first):** see [14-delivery-stages.md](docs/specs/2026-11-27-bird-guided-blind-jump/14-delivery-stages.md):
@@ -69,7 +69,11 @@ source /opt/ros/jazzy/setup.bash && colcon build && colcon test && colcon test-r
   - **Measured 3D envelope (`config/jump_envelope.yaml`, 105 cells × 50 trials, calibrated map noise, strict 0-N):** `≥ 90%` up to `0.50 m` (`0.15/0.25 m` drops) on both `0.00 m` and `0.02 m` rough; closed Plan 2's short-gap/deep-drop OOD cells (`0.10–0.30 m` now `90–100%`).
   - **Rough walker (`walk_rough_v2`):** `10/10` waypoint gate (`0.051 m` err, `0.0047 m/s` hold) and `3/3` rough rubble/step traversal (`4 cm` `4.68 s`, `8 cm` `6.58 s`, `8 cm` step `8.06 s`).
   - **Stage 3 live `mode:=real` E2E (`stage3_real.launch.py`, `0` `/ground_truth/*` subs):** **PASS** on both **Go2 EDU** (`0.085 m` err, `1.19 cm` landing RMSE, `40 ms` delay, `1.04×` RTF, 0-N) and **Go2 X LiDAR-only** (`0.129 m` err, `0.94 cm` landing RMSE, `40 ms` delay, `1.00×` RTF, 0-N). Full suites: `112/112` training/visibility + `36/36` ROS 2 PASS.
-- **Next up — Plan 6 (Stage 4: survey, planner, refusals, routes, mission), then Plan 7:** author from the design specs, prior lessons, and `config/jump_envelope.yaml` (use `author-plan`).
+- **Plan 6 (Stage 4: survey, planner, refusals, routes, mission) is done** ([plan](docs/plans/2026-12-03-plan-6-survey-planner-mission.md), [lessons](docs/lessons/2026-12-03-plan-6-survey-planner-mission.md), [gate report](docs/experiments/2026-12-03-plan-6-stage4-gate.md)).
+  - **Two-layer fusion:** Reused `elevation_fusion_node` as both persistent `0.25 m` coarse survey map (`/bird/coarse_map`, Bird-only) and gap-anchored `0.05 m` fine map (`/fused_map`, re-anchored via `/fusion/anchor_center` snapped to `0.05 m`).
+  - **Decision & mission stack (`dog_bird_planner`):** Added `SURVEY`/`JUMP_VANTAGE` in `bird_flight`, `JumpEnvelope` (`config/jump_envelope.yaml`), cliff-smear-immune `GapAnalyzer`, coarse `route_planner` (never decides jumpability from coarse map), `mission_manager` (`RouteDecision`, `active_route`, `decision_marker`), AprilTag re-lock gate in `dog_commander`, `stage4_mission.launch.py`, and `stage4.rviz`.
+  - **Stage 4 live `mode:=real` E2E (`0` `/ground_truth/*` subs, `gt_quarantine_guard` alive):** **PASS** on **Go2 EDU** (`MISSION_COMPLETE`, `0.362 m` GT target err, 0-N contact, `0.99×` RTF, `1,623` coarse cells), **Go2 X LiDAR-only** (`MISSION_COMPLETE`, `0.335 m` GT target err, 0-N contact, `0.99×` RTF, `1,656` coarse cells), and **Infeasible** negative control (`MISSION_INFEASIBLE`, `0` jumps attempted, `0.98×` RTF). Full suites: `50/50` ROS 2 + `84/84` training/visibility PASS.
+- **Next up — Plan 7 (Stage 5: evaluation harness, ablations, hardware-safety telemetry & showcase video):** author from the design specs and Plan 6 lessons (use `author-plan`).
 - **Renting cloud GPUs** for training is deferred (user decides later); assume the local RTX 3080.
 - **Installed but unused:** Gazebo Harmonic (`gz-harmonic`). `ros-jazzy-ros-gz` is not installed and not needed.
 

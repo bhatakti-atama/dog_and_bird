@@ -34,6 +34,7 @@ class ElevationFusionGrid {
   explicit ElevationFusionGrid(const FusionConfig& cfg = FusionConfig{});
 
   void reset();
+  void recenter(double center_x, double center_y);
 
   bool is_inside_dog_box(const Eigen::Vector3d& p_map, const Eigen::Isometry3d& T_dog_map) const;
 

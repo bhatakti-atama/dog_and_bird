@@ -261,14 +261,14 @@ def check_scene_visibility(
     def _is_landing_surface(pt: np.ndarray) -> bool:
         return (
             landing_x_range[0] <= pt[0] <= landing_x_range[1]
-            and 0.5 <= pt[1] <= 3.5
+            and takeoff_xy[1] - 1.5 <= pt[1] <= takeoff_xy[1] + 1.5
             and abs(pt[2] - landing_z) <= landing_z_tol
         )
 
     def _is_near_edge(pt: np.ndarray) -> bool:
         return (
             near_edge_x_range[0] <= pt[0] <= near_edge_x_range[1]
-            and 1.2 <= pt[1] <= 2.8
+            and takeoff_xy[1] - 0.8 <= pt[1] <= takeoff_xy[1] + 0.8
             and abs(pt[2]) <= 0.04
         )
 

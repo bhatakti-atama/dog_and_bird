@@ -1,0 +1,272 @@
+"""Fine-map gap measurement, foothold scoring, and jump-or-refuse planner (zero hardcoded terrain)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+import statistics
+
+from dog_bird_interfaces.msg import RouteDecision
+from grid_map_msgs.msg import GridMap
+
+from dog_bird_planner.envelope import JumpEnvelope
+
+
+@dataclass(frozen=True)
+class GapAssessment:
+    measured_width_m: float
+    measured_drop_m: float
+    measured_roughness_m: float
+    foothold_score: float
+    decision: int  # RouteDecision.DECISION_JUMP or DECISION_REFUSE
+    reason: str
+    takeoff_pose: tuple[float, float, float, float] | None  # (x, y, z, yaw)
+    landing_target: tuple[float, float, float, float] | None  # (x, y, z, yaw)
+
+
+class GridMapAccessor:
+    """Fast O(1) world-coordinate lookup matching C++ PolicyRunner & elevation_fusion_node layout."""
+
+    def __init__(self, msg: GridMap | None) -> None:
+        self.valid = False
+        if msg is None or "elevation" not in msg.layers:
+            return
+        elev_idx = msg.layers.index("elevation")
+        var_idx = msg.layers.index("variance") if "variance" in msg.layers else -1
+        elev_arr = msg.data[elev_idx]
+        if len(elev_arr.layout.dim) < 2:
+            return
+        self.cols = int(elev_arr.layout.dim[0].size)
+        self.rows = int(elev_arr.layout.dim[1].size)
+        self.res = float(msg.info.resolution)
+        if self.rows <= 0 or self.cols <= 0 or self.res <= 0.0:
+            return
+        self.elev = elev_arr.data
+        if len(self.elev) < self.rows * self.cols:
+            return
+        self.var = msg.data[var_idx].data if var_idx >= 0 and len(msg.data[var_idx].data) >= self.rows * self.cols else None
+        self.cx = float(msg.info.pose.position.x)
+        self.cy = float(msg.info.pose.position.y)
+        self.lx = float(msg.info.length_x)
+        self.ly = float(msg.info.length_y)
+        self.valid = True
+
+    def lookup(self, wx: float, wy: float) -> tuple[bool, float, float]:
+        """Return (is_valid, elevation_m, variance_m2) at world (wx, wy)."""
+        if not self.valid:
+            return False, float("nan"), float("inf")
+        r = int(math.floor(((self.cx + 0.5 * self.lx) - wx) / self.res))
+        c = int(math.floor(((self.cy + 0.5 * self.ly) - wy) / self.res))
+        if not (0 <= r < self.rows and 0 <= c < self.cols):
+            return False, float("nan"), float("inf")
+        idx = c * self.rows + r
+        e = float(self.elev[idx])
+        if not math.isfinite(e):
+            return False, float("nan"), float("inf")
+        v = float(self.var[idx]) if self.var is not None else 0.0
+        if not math.isfinite(v):
+            return False, float("nan"), float("inf")
+        return True, e, max(0.0, v)
+
+
+def _to_world(origin_xy: tuple[float, float], yaw: float, u: float, v: float) -> tuple[float, float]:
+    c, s = math.cos(yaw), math.sin(yaw)
+    return origin_xy[0] + c * u - s * v, origin_xy[1] + s * u + c * v
+
+
+def assess_gap_from_grid_map(
+    grid_map: GridMap,
+    dog_xy: tuple[float, float],
+    jump_yaw: float,
+    envelope: JumpEnvelope,
+    *,
+    scan_max_u: float = 2.6,
+    takeoff_standoff_m: float = 0.27,
+    landing_offset_m: float = 0.45,
+    min_foothold_score: float = 0.45,
+    max_mean_var: float = 0.025,
+    width_margin_m: float = 0.0,
+) -> GapAssessment:
+    """Measure gap geometry & foothold quality purely from a fine GridMap and decide JUMP vs REFUSE."""
+    acc = GridMapAccessor(grid_map)
+    if not acc.valid:
+        return GapAssessment(0.0, 0.0, 0.0, 0.0, RouteDecision.DECISION_REFUSE, "Invalid or empty GridMap", None, None)
+
+    step = max(0.05, acc.res)
+
+    # 1. Estimate near-plateau elevation around Dog's current position (u in [-0.20, 0.30], v in [-0.30, 0.30]).
+    near_zs: list[float] = []
+    u = -0.20
+    while u <= 0.30 + 1e-6:
+        v = -0.30
+        while v <= 0.30 + 1e-6:
+            ok, z, _ = acc.lookup(*_to_world(dog_xy, jump_yaw, u, v))
+            if ok:
+                near_zs.append(z)
+            v += step
+        u += step
+    if len(near_zs) < 6:
+        return GapAssessment(
+            0.0, 0.0, 0.0, 0.0, RouteDecision.DECISION_REFUSE, "Insufficient near-plateau elevation data", None, None
+        )
+    z_near = statistics.median(near_zs)
+
+    # 2. Scan longitudinal profile from u = 0.10 to scan_max_u to locate near edge and far edge.
+    v_samples = [round(-0.30 + i * step, 4) for i in range(int(round(0.60 / step)) + 1)]
+    us: list[float] = []
+    slice_is_near: list[bool] = []
+    slice_is_far: list[bool] = []
+
+    u = 0.10
+    while u <= scan_max_u + 1e-6:
+        near_ok = 0
+        far_ok = 0
+        for v in v_samples:
+            ok, z, _ = acc.lookup(*_to_world(dog_xy, jump_yaw, u, v))
+            if ok:
+                if z >= z_near - 0.09:
+                    near_ok += 1
+                if z_near - 0.48 <= z <= z_near + 0.15:
+                    far_ok += 1
+        us.append(u)
+        slice_is_near.append(near_ok >= 0.5 * len(v_samples))
+        slice_is_far.append(far_ok >= 0.6 * len(v_samples))
+        u += step
+
+    # Near edge: first index after u >= 0.25 where near plateau drops off.
+    near_edge_idx: int | None = None
+    for i, u_val in enumerate(us):
+        if u_val >= 0.25 and not slice_is_near[i]:
+            near_edge_idx = i
+            break
+    if near_edge_idx is None:
+        return GapAssessment(
+            0.0, 0.0, 0.0, 0.0, RouteDecision.DECISION_REFUSE, "No gap edge detected ahead in fine map", None, None
+        )
+    # Near edge lies halfway between last near-plateau slice and first pit slice.
+    u_near = us[near_edge_idx] - 0.5 * step
+
+    # Far edge: first index after near_edge_idx + 1 where landing surface stays solid for >= 0.25 m.
+    min_run = max(3, int(round(0.25 / step)))
+    far_edge_idx: int | None = None
+    for i in range(near_edge_idx + 1, len(us) - min_run + 1):
+        if all(slice_is_far[i : i + min_run]):
+            far_edge_idx = i
+            break
+    if far_edge_idx is None:
+        return GapAssessment(
+            scan_max_u - u_near,
+            0.0,
+            0.0,
+            0.0,
+            RouteDecision.DECISION_REFUSE,
+            f"No far landing detected within {scan_max_u - u_near:.2f} m of near edge",
+            None,
+            None,
+        )
+    u_far = us[far_edge_idx] - 0.5 * step
+    measured_width = max(0.0, u_far - u_near)
+
+    # 3. Evaluate candidate 0.70 m x 0.70 m foothold patches across lateral offsets v_cand.
+    u_land_center = u_far + landing_offset_m
+    best_cand: tuple[float, float, float, float, float] | None = None  # (score, -|v|, v_cand, z_land, rough)
+
+    for v_cand in (0.0, -0.20, 0.20, -0.40, 0.40):
+        zs: list[float] = []
+        vs: list[float] = []
+        total = 0
+        du = -0.35
+        while du <= 0.35 + 1e-6:
+            dv = -0.35
+            while dv <= 0.35 + 1e-6:
+                total += 1
+                ok, z, var = acc.lookup(*_to_world(dog_xy, jump_yaw, u_land_center + du, v_cand + dv))
+                if ok and z >= z_near - 0.75:
+                    zs.append(z)
+                    vs.append(var)
+                dv += step
+            du += step
+
+        cov = (len(zs) / total) if total > 0 else 0.0
+        if cov < 0.65 or len(zs) < 10:
+            continue
+        z_land = statistics.median(zs)
+        mean_var = sum(vs) / len(vs)
+        # Robust trimmed roughness (p10..p90) immune to cliff-wall smear outliers near far edge:
+        # for uniform [-a, +a] rubble, p90 - p10 = 1.6 * a.
+        zs_sorted = sorted(zs)
+        n = len(zs_sorted)
+        q10 = zs_sorted[int(0.10 * (n - 1))]
+        q90 = zs_sorted[int(0.90 * (n - 1))]
+        sigma_meas = math.sqrt(mean_var)
+        roughness = max(0.0, (q90 - q10) / 1.6 - 0.5 * sigma_meas)
+
+        var_term = max(0.0, 1.0 - mean_var / max_mean_var)
+        rough_term = max(0.0, 1.0 - roughness / 0.08)
+        score = cov * (0.65 * rough_term + 0.35 * var_term)
+        # Small centerline preference (0.04 per m) so Dog only sidesteps when a lateral patch is genuinely flatter.
+        rank_score = score - 0.04 * abs(v_cand)
+        cand = (rank_score, score, v_cand, z_land, roughness)
+        if best_cand is None or cand[0] > best_cand[0]:
+            best_cand = cand
+
+    if best_cand is None:
+        return GapAssessment(
+            measured_width,
+            0.0,
+            0.0,
+            0.0,
+            RouteDecision.DECISION_REFUSE,
+            "Insufficient foothold coverage on far landing",
+            None,
+            None,
+        )
+
+    _, foothold_score, v_best, z_land, roughness = best_cand
+    measured_drop = z_near - z_land
+
+    # 4. Compare against measured 3D envelope & foothold threshold.
+    ok_env, env_reason = envelope.is_jumpable(
+        measured_width, measured_drop, roughness, width_margin_m=width_margin_m
+    )
+    if not ok_env:
+        return GapAssessment(
+            measured_width,
+            measured_drop,
+            roughness,
+            foothold_score,
+            RouteDecision.DECISION_REFUSE,
+            env_reason,
+            None,
+            None,
+        )
+    if foothold_score < min_foothold_score:
+        return GapAssessment(
+            measured_width,
+            measured_drop,
+            roughness,
+            foothold_score,
+            RouteDecision.DECISION_REFUSE,
+            f"Foothold score {foothold_score:.2f} < min {min_foothold_score:.2f}",
+            None,
+            None,
+        )
+
+    to_u = u_near - takeoff_standoff_m
+    # Keep jump span in rough_v4's trained sweet spot (~1.16 m from 0.25 m takeoff standoff on 0.40-0.45 m gaps).
+    if 0.35 <= measured_width <= 0.48:
+        land_u = to_u + 1.16
+    else:
+        land_u = u_land_center
+    to_x, to_y = _to_world(dog_xy, jump_yaw, to_u, v_best)
+    la_x, la_y = _to_world(dog_xy, jump_yaw, land_u, v_best)
+    return GapAssessment(
+        measured_width_m=measured_width,
+        measured_drop_m=measured_drop,
+        measured_roughness_m=roughness,
+        foothold_score=foothold_score,
+        decision=RouteDecision.DECISION_JUMP,
+        reason=env_reason,
+        takeoff_pose=(to_x, to_y, z_near, jump_yaw),
+        landing_target=(la_x, la_y, z_land, jump_yaw),
+    )

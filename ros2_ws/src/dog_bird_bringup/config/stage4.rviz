@@ -1,0 +1,74 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Enabled: true
+      Name: Grid
+      Plane Cell Count: 20
+      Reference Frame: map
+    - Class: rviz_default_plugins/TF
+      Enabled: true
+      Name: TF
+      Show Names: true
+    - Class: grid_map_rviz_plugin/GridMap
+      Enabled: true
+      Name: CoarseSurveyMap
+      Topic:
+        Value: /bird/coarse_map
+      Height Layer: elevation
+      Color Layer: elevation
+      Autocompute Intensity Bounds: false
+      Min Intensity: -1.6
+      Max Intensity: 0.2
+    - Class: grid_map_rviz_plugin/GridMap
+      Enabled: true
+      Name: FusedGapMapBySource
+      Topic:
+        Value: /fused_map
+      Height Layer: elevation
+      Color Layer: source
+      Autocompute Intensity Bounds: false
+      Min Intensity: 1.0
+      Max Intensity: 3.0
+    - Class: rviz_default_plugins/Path
+      Enabled: true
+      Name: ActiveRoute
+      Topic:
+        Value: /planner/active_route
+      Color: 255; 200; 40
+    - Class: rviz_default_plugins/Pose
+      Enabled: true
+      Name: MissionTarget
+      Topic:
+        Value: /mission/target
+      Color: 40; 230; 90
+    - Class: rviz_default_plugins/Marker
+      Enabled: true
+      Name: DecisionOverlay
+      Topic:
+        Value: /planner/decision_marker
+    - Class: rviz_default_plugins/Image
+      Enabled: true
+      Name: BirdRGB
+      Topic:
+        Value: /bird/camera/image_raw
+    - Class: rviz_default_plugins/Image
+      Enabled: true
+      Name: DogRGB
+      Topic:
+        Value: /dog/camera/image_raw
+  Global Options:
+    Fixed Frame: map
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 12.0
+      Focal Point:
+        X: 4.5
+        Y: -1.5
+        Z: 0.0
+      Pitch: 0.65
+      Yaw: 1.8

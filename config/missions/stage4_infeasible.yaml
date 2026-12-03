@@ -1,0 +1,29 @@
+# Stage 4 negative-control mission (paired with stage4_infeasible_canyon.xml where both gaps are 0.80 m).
+# Same authored target and candidate routes — zero terrain or gap geometry.
+
+mission_id: stage4_infeasible
+frame_id: map
+survey_altitude_m: 4.8
+
+target:
+  x: 8.2
+  y: 0.0
+  z: -0.25
+  yaw: 0.0
+
+routes:
+  - id: route_A
+    waypoints:
+      - [1.5, 0.0]
+      - [2.5, 0.0]
+      - [6.5, 0.0]
+      - [8.2, 0.0]
+
+  - id: route_B
+    waypoints:
+      - [1.5, 0.0]
+      - [2.5, 0.0]
+      - [2.5, -3.0]
+      - [6.5, -3.0]
+      - [8.2, -3.0]
+      - [8.2, 0.0]

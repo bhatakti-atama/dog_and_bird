@@ -91,3 +91,66 @@ def test_stage3_rough_scene_passes_visibility_rule(tmp_path):
     rep = check_scene_visibility(stage3_xml, landing_x_range=(4.56, 5.30), landing_z=-0.25, landing_z_tol=0.08)
     assert rep.near_edge_lidar_hits >= 20
     assert rep.bird_landing_hits >= 50
+
+
+def test_stage4_mission_scene_loads_and_passes_visibility_and_limits(tmp_path):
+    from build_stage2_scene import check_scene_visibility
+    from build_stage4_mission_scene import build_stage4_mission_scene
+
+    cfg = load_robot_config(DEFAULT_ROBOT_CONFIG)
+    mission_xml = Path(__file__).resolve().parents[1] / "scenes" / "stage4_mission_canyon.xml"
+    infeasible_xml = Path(__file__).resolve().parents[1] / "scenes" / "stage4_infeasible_canyon.xml"
+    assert mission_xml.is_file(), f"Missing Stage 4 mission scene {mission_xml}"
+    assert infeasible_xml.is_file(), f"Missing Stage 4 infeasible scene {infeasible_xml}"
+
+    # Verify Go2 joint ranges strictly inside config/robots/go2_edu.yaml.
+    m = mujoco.MjModel.from_xml_path(str(mission_xml))
+    checked = 0
+    for j in range(m.njnt):
+        name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_JOINT, j) or ""
+        if not name.startswith("dog/"):
+            continue
+        group = group_for_joint(name.removeprefix("dog/"))
+        if group is None:
+            continue
+        lo, hi = (math.radians(v) for v in cfg.joints[group].range_deg)
+        assert m.jnt_range[j][0] >= lo - 1e-6 and m.jnt_range[j][1] <= hi + 1e-6, name
+        checked += 1
+    assert checked == 12
+
+    # Gap B (y = -3.0, width 0.45 m, drop 0.25 m, 0.02 m rubble): Dog sees near edge, Bird sees landing.
+    rep_b = check_scene_visibility(
+        mission_xml,
+        takeoff_xy=(3.70, -3.0),
+        near_edge_x_range=(3.75, 4.02),
+        landing_x_range=(4.51, 5.25),
+        landing_z=-0.25,
+        landing_z_tol=0.06,
+        bird_scout_xyz=(4.35, -3.0, 1.60),
+    )
+    assert rep_b.near_edge_lidar_hits >= 20, rep_b
+    assert rep_b.bird_landing_hits >= 50, rep_b
+
+    # Strict occluded variant built via build_stage4_mission_scene passes 0 Dog landing hits.
+    occ_xml = build_stage4_mission_scene(
+        out_path=tmp_path / "stage4_occ.xml",
+        gap_a_width=0.80,
+        gap_b_width=0.45,
+        drop=0.40,
+        roughness=0.02,
+        occluder_lip_z_top=0.14,
+        seed=4,
+    )
+    rep_occ = check_scene_visibility(
+        occ_xml,
+        takeoff_xy=(3.70, -3.0),
+        near_edge_x_range=(3.75, 4.02),
+        landing_x_range=(4.51, 5.25),
+        landing_z=-0.40,
+        landing_z_tol=0.06,
+        bird_scout_xyz=(4.35, -3.0, 1.60),
+    )
+    assert rep_occ.near_edge_lidar_hits >= 20, rep_occ
+    assert rep_occ.landing_lidar_hits == 0, rep_occ
+    assert rep_occ.landing_depth_hits == 0, rep_occ
+    assert rep_occ.bird_landing_hits >= 50, rep_occ

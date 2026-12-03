@@ -4,6 +4,7 @@
 #include <mutex>
 #include <string>
 
+#include <geometry_msgs/msg/point_stamped.hpp>
 #include <grid_map_msgs/msg/grid_map.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/point_cloud2.hpp>
@@ -34,6 +35,7 @@ class ElevationFusionNode : public rclcpp::Node {
   double dog_depth_quad_coeff_{0.0015};
   double bird_depth_quad_coeff_{0.002};
   double bird_pose_sigma_m_{0.025};
+  bool require_dog_self_filter_{true};
 
   std::mutex map_mutex_;
   std::unique_ptr<ElevationFusionGrid> grid_;
@@ -49,6 +51,7 @@ class ElevationFusionNode : public rclcpp::Node {
   rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr lidar_sub_;
   rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr dog_depth_sub_;
   rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr bird_depth_sub_;
+  rclcpp::Subscription<geometry_msgs::msg::PointStamped>::SharedPtr anchor_sub_;
 
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr reset_srv_;
   rclcpp::TimerBase::SharedPtr pub_timer_;

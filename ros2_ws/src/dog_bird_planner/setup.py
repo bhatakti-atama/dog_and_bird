@@ -21,6 +21,7 @@ setup(
         "console_scripts": [
             "dog_commander = dog_bird_planner.dog_commander:main",
             "bird_flight = dog_bird_planner.bird_flight:main",
+            "mission_manager = dog_bird_planner.mission_manager:main",
         ],
     },
 )

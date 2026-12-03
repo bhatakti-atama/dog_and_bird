@@ -93,3 +93,28 @@ TEST(ElevationFusionTest, ResetClearsAllLayers) {
   EXPECT_TRUE(std::isnan(grid.fused_map().atPosition("elevation", {3.72, 2.02})));
   EXPECT_TRUE(std::isnan(grid.fused_map().atPosition("source", {3.72, 2.02})));
 }
+
+TEST(ElevationFusionTest, RecenterClearsOldDataAndMovesGrid) {
+  FusionConfig cfg;
+  cfg.resolution = 0.05;
+  cfg.length_x = 6.0;
+  cfg.length_y = 6.0;
+  cfg.center_x = 4.2;
+  cfg.center_y = 0.0;
+  ElevationFusionGrid grid(cfg);
+
+  // Fuse a point at Gap A (y = 0.0).
+  ASSERT_TRUE(grid.integrate_point({4.82, 0.02, -0.25}, 0.001, PointSource::kBird));
+  EXPECT_NEAR(grid.fused_map().atPosition("elevation", {4.82, 0.02}), -0.25f, 1e-5f);
+
+  // Re-anchor grid to Gap B (y = -3.0): old Gap A cell is cleared and new center is (4.2, -3.0).
+  grid.recenter(4.2, -3.0);
+  EXPECT_NEAR(grid.config().center_x, 4.2, 1e-9);
+  EXPECT_NEAR(grid.config().center_y, -3.0, 1e-9);
+  EXPECT_NEAR(grid.fused_map().getPosition().x(), 4.2, 1e-9);
+  EXPECT_NEAR(grid.fused_map().getPosition().y(), -3.0, 1e-9);
+  EXPECT_FALSE(grid.fused_map().isInside({4.82, 0.52}));  // beyond y_max = 0.0
+  EXPECT_TRUE(grid.integrate_point({4.82, -3.02, -0.24}, 0.001, PointSource::kBird));
+  EXPECT_NEAR(grid.fused_map().atPosition("elevation", {4.82, -3.02}), -0.24f, 1e-5f);
+  EXPECT_FLOAT_EQ(grid.fused_map().atPosition("source", {4.82, -3.02}), 2.0f);
+}

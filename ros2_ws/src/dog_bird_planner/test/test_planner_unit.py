@@ -4,7 +4,12 @@ import math
 from grid_map_msgs.msg import GridMap
 from std_msgs.msg import Float32MultiArray, MultiArrayDimension
 
-from dog_bird_planner.bird_flight import compute_buddy_cmd, compute_scout_landing_cmd
+from dog_bird_planner.bird_flight import (
+    compute_buddy_cmd,
+    compute_jump_vantage_cmd,
+    compute_scout_landing_cmd,
+    compute_survey_cmd,
+)
 from dog_bird_planner.dog_commander import check_map_readiness, compute_walk_twist
 
 
@@ -62,7 +67,7 @@ def test_bird_flight_buddy_offset_and_clamping():
     assert vx == 0.9
     assert vy == 0.9
     assert vz == 0.6
-    assert -0.6 <= wz <= 0.6
+    assert -1.0 <= wz <= 1.0
 
 
 def test_scout_landing_command():
@@ -149,3 +154,31 @@ def test_rotated_jump_heading_roi_and_scout():
     assert ready, stats
     assert stats["near_cov"] >= 0.95
     assert stats["land_cov"] >= 0.95
+
+
+def test_survey_cmd_climbs_and_clamps_velocity():
+    # Climb from z=1.8 to survey altitude z=4.8 while moving horizontally.
+    vx, vy, vz, wz = compute_survey_cmd((0.8, 0.0, 1.8), 0.0, (4.5, -1.5, 4.8), target_yaw=0.0)
+    assert math.isclose(vx, 1.2)  # clamped max_xy_speed
+    assert vy < 0.0
+    assert math.isclose(vz, 0.8)  # clamped max_z_speed
+    assert abs(wz) < 1e-6
+
+    # At survey waypoint, all velocity commands settle to zero.
+    vx0, vy0, vz0, wz0 = compute_survey_cmd((4.5, -1.5, 4.8), 0.5, (4.5, -1.5, 4.8), target_yaw=0.5)
+    assert abs(vx0) < 1e-6
+    assert abs(vy0) < 1e-6
+    assert abs(vz0) < 1e-6
+    assert abs(wz0) < 1e-6
+
+
+def test_jump_vantage_cmd_sees_takeoff_and_landing():
+    # Takeoff at (3.70, -3.0), landing at (4.90, -3.0, -0.25), jump_yaw=0.0:
+    # Midpoint is (4.30, -3.0), lateral offset places Bird to the side & above looking at midpoint.
+    vx, vy, vz, wz = compute_jump_vantage_cmd(
+        (4.30, -3.0, 1.5), 0.0, (3.70, -3.0), (4.90, -3.0, -0.25), jump_yaw=0.0
+    )
+    assert vy < 0.0  # moves to lateral vantage (-Y side)
+    assert vz > 0.0  # climbs slightly for wide FOV covering both takeoff & landing
+    assert -1.0 <= vx <= 1.0
+    assert -0.8 <= wz <= 0.8

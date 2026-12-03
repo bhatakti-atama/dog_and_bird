@@ -1,0 +1,212 @@
+"""Mission config loader, opening-survey waypoints, coarse route ranker, and gap-ahead detector.
+
+Strictly obeys docs/specs/2026-11-27-bird-guided-blind-jump/09-world-and-knowledge.md:
+- Only the target coordinate and candidate route waypoints are authored.
+- The coarse map ranks routes by length and obvious tall blockages, and NEVER decides jumpability.
+- Gap detection ahead of the Dog is purely map-driven (zero hardcoded gap coordinates).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from pathlib import Path
+from typing import Any
+
+from grid_map_msgs.msg import GridMap
+import yaml
+
+from dog_bird_planner.gap_analyzer import GridMapAccessor
+
+
+@dataclass(frozen=True)
+class CandidateRoute:
+    id: str
+    waypoints: tuple[tuple[float, float], ...]
+
+    def length_m(self) -> float:
+        total = 0.0
+        for (x0, y0), (x1, y1) in zip(self.waypoints, self.waypoints[1:]):
+            total += math.hypot(x1 - x0, y1 - y0)
+        return total
+
+
+@dataclass(frozen=True)
+class MissionConfig:
+    mission_id: str
+    frame_id: str
+    survey_altitude_m: float
+    target_xyz_yaw: tuple[float, float, float, float]
+    routes: tuple[CandidateRoute, ...]
+
+    @classmethod
+    def from_yaml(cls, path: Path | str) -> MissionConfig:
+        data: dict[str, Any] = yaml.safe_load(Path(path).read_text())
+        tgt = data["target"]
+        routes = tuple(
+            CandidateRoute(
+                id=str(r["id"]),
+                waypoints=tuple((float(p[0]), float(p[1])) for p in r["waypoints"]),
+            )
+            for r in data["routes"]
+        )
+        return cls(
+            mission_id=str(data.get("mission_id", "mission")),
+            frame_id=str(data.get("frame_id", "map")),
+            survey_altitude_m=float(data.get("survey_altitude_m", 4.8)),
+            target_xyz_yaw=(
+                float(tgt["x"]),
+                float(tgt["y"]),
+                float(tgt.get("z", 0.0)),
+                float(tgt.get("yaw", 0.0)),
+            ),
+            routes=routes,
+        )
+
+
+def compute_survey_waypoints(mission: MissionConfig) -> list[tuple[float, float, float, float]]:
+    """Generate a compact 3-point overhead hover pattern covering all candidate routes at survey altitude."""
+    xs = [p[0] for r in mission.routes for p in r.waypoints] + [mission.target_xyz_yaw[0]]
+    ys = [p[1] for r in mission.routes for p in r.waypoints] + [mission.target_xyz_yaw[1]]
+    x_min, x_max = min(xs), max(xs)
+    y_min, y_max = min(ys), max(ys)
+    x_mid = 0.5 * (x_min + x_max)
+    y_mid = 0.5 * (y_min + y_max)
+    z = max(4.0, min(5.5, mission.survey_altitude_m))
+
+    # 3 hover points: west-center (start/plateau), center-north (Route A corridor), center-south (Route B corridor).
+    # Bird's gimbal pitches ~45 deg down along +X, so standing ~1.5 m west of the mid-canyon looks straight across it.
+    x_cam = max(x_min, x_mid - 1.5)
+    y_hi = y_mid + 0.30 * (y_max - y_min)
+    y_lo = y_mid - 0.30 * (y_max - y_min)
+    return [
+        (x_cam, y_hi, z, 0.0),
+        (x_mid, y_lo, z, 0.0),
+        (x_cam, y_lo, z, 0.0),
+    ]
+
+
+def rank_routes(
+    routes: tuple[CandidateRoute, ...] | list[CandidateRoute],
+    coarse_map: GridMap | None,
+    refused_ids: set[str],
+    *,
+    wall_height_threshold_m: float = 0.35,
+    wall_penalty_m: float = 100.0,
+) -> list[CandidateRoute]:
+    """Rank non-refused routes by length + tall-wall blockage penalty on the coarse map.
+
+    Drops/gaps are NEVER penalized or refused here — jumpability waits for close-up scouting
+    and the fine fused map (09-world-and-knowledge.md).
+    """
+    remaining = [r for r in routes if r.id not in refused_ids]
+    if not remaining:
+        return []
+
+    acc = GridMapAccessor(coarse_map) if coarse_map is not None else None
+
+    def _score(route: CandidateRoute) -> float:
+        cost = route.length_m()
+        if acc is None or not acc.valid or not route.waypoints:
+            return cost
+        ok0, z_start, _ = acc.lookup(*route.waypoints[0])
+        if not ok0:
+            z_start = 0.0
+        # Sample along route polyline for obvious tall wall blockages (z > z_start + wall_height_threshold_m).
+        for (x0, y0), (x1, y1) in zip(route.waypoints, route.waypoints[1:]):
+            seg_len = math.hypot(x1 - x0, y1 - y0)
+            steps = max(1, int(math.ceil(seg_len / 0.25)))
+            for i in range(steps + 1):
+                t = i / steps
+                ok, z, _ = acc.lookup(x0 + t * (x1 - x0), y0 + t * (y1 - y0))
+                if ok and z > z_start + wall_height_threshold_m:
+                    cost += wall_penalty_m
+                    break
+        return cost
+
+    return sorted(remaining, key=_score)
+
+
+def detect_gap_ahead(
+    grid_map: GridMap | None,
+    dog_xy: tuple[float, float],
+    route: CandidateRoute,
+    wp_idx: int,
+    *,
+    lookahead_m: float = 1.45,
+    drop_threshold_m: float = 0.14,
+    step_m: float = 0.10,
+) -> tuple[bool, tuple[float, float], float]:
+    """Scan ahead along the active route segment from Dog for an elevation drop (no hardcoded gap coords).
+
+    Returns (found, approx_gap_xy, crossing_yaw).
+    """
+    if grid_map is None or wp_idx >= len(route.waypoints):
+        return False, (0.0, 0.0), 0.0
+
+    acc = GridMapAccessor(grid_map)
+    if not acc.valid:
+        return False, (0.0, 0.0), 0.0
+
+    gx, gy = route.waypoints[wp_idx]
+    dx, dy = gx - dog_xy[0], gy - dog_xy[1]
+    seg_dist = math.hypot(dx, dy)
+    if seg_dist < 0.25:
+        return False, (0.0, 0.0), 0.0
+    yaw = math.atan2(dy, dx)
+    ux, uy = dx / seg_dist, dy / seg_dist
+
+    # Reference elevation under Dog.
+    ok_here, z_here, _ = acc.lookup(dog_xy[0], dog_xy[1])
+    if not ok_here:
+        return False, (0.0, 0.0), yaw
+
+    max_d = min(lookahead_m, seg_dist)
+    d = 0.25
+    drop_streak = 0
+    first_drop_d: float | None = None
+    while d <= max_d + 1e-6:
+        px = dog_xy[0] + d * ux
+        py = dog_xy[1] + d * uy
+        ok, z, _ = acc.lookup(px, py)
+        if ok and z < z_here - drop_threshold_m:
+            drop_streak += 1
+            if first_drop_d is None:
+                first_drop_d = d
+            if drop_streak >= 2:
+                # Approximate gap center ~0.35 m past first drop point.
+                cx = dog_xy[0] + (first_drop_d + 0.35) * ux
+                cy = dog_xy[1] + (first_drop_d + 0.35) * uy
+                return True, (cx, cy), yaw
+        else:
+            drop_streak = 0
+            first_drop_d = None
+        d += step_m
+
+    return False, (0.0, 0.0), yaw
+
+
+def find_safe_detour_index(
+    from_xy: tuple[float, float],
+    old_route: CandidateRoute | None,
+    new_route: CandidateRoute,
+) -> int:
+    """Choose the safe upstream junction waypoint index on `new_route` when switching off `old_route`."""
+    if not new_route.waypoints:
+        return 0
+    if old_route is not None and old_route.waypoints:
+        # Walk the shared prefix from start to find the last common upstream plateau junction
+        # (ignoring the shared final target coordinate across the canyon).
+        last_prefix = -1
+        for i, (wp_old, wp_new) in enumerate(zip(old_route.waypoints, new_route.waypoints)):
+            if math.hypot(wp_old[0] - wp_new[0], wp_old[1] - wp_new[1]) <= 0.05:
+                last_prefix = i
+            else:
+                break
+        if last_prefix >= 0:
+            return last_prefix
+    # Fallback: closest waypoint on new_route.
+    return min(
+        range(len(new_route.waypoints)),
+        key=lambda i: math.hypot(new_route.waypoints[i][0] - from_xy[0], new_route.waypoints[i][1] - from_xy[1]),
+    )

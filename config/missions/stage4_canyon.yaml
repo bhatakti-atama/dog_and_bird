@@ -1,0 +1,31 @@
+# Stage 4 mission configuration (authored at spawn — ZERO terrain or gap geometry).
+# Only the GPS target coordinate, survey altitude, and candidate route waypoints are known.
+
+mission_id: stage4_canyon
+frame_id: map
+survey_altitude_m: 4.8
+
+target:
+  x: 8.2
+  y: 0.0
+  z: -0.25
+  yaw: 0.0
+
+routes:
+  - id: route_A
+    # Shorter direct route across the north canyon lane (ranked #1 on coarse map).
+    waypoints:
+      - [1.5, 0.0]
+      - [2.5, 0.0]
+      - [6.5, 0.0]
+      - [8.2, 0.0]
+
+  - id: route_B
+    # Longer detour route via the south canyon lane, sharing safe plateau junction (2.5, 0.0).
+    waypoints:
+      - [1.5, 0.0]
+      - [2.5, 0.0]
+      - [2.5, -3.0]
+      - [6.5, -3.0]
+      - [8.2, -3.0]
+      - [8.2, 0.0]

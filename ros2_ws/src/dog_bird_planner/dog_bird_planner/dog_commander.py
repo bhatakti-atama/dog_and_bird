@@ -12,7 +12,7 @@ from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 
 from dog_bird_interfaces.action import Jump
-from geometry_msgs.msg import PoseStamped, Twist
+from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, Twist
 from grid_map_msgs.msg import GridMap
 from nav_msgs.msg import Odometry
 from std_msgs.msg import String
@@ -148,6 +148,7 @@ class DogCommander(Node):
         self._cb_group = ReentrantCallbackGroup()
         self._odom: Odometry | None = None
         self._fused_map: GridMap | None = None
+        self._last_tag_pose_t: float = -1e9
 
         self._cmd_vel_pub = self.create_publisher(Twist, "/dog/cmd_vel", 10)
         self._jump_map_pub = self.create_publisher(GridMap, "/dog/jump_map", 10)
@@ -157,6 +158,9 @@ class DogCommander(Node):
 
         self.create_subscription(Odometry, "/dog/odom", self._on_odom, 10, callback_group=self._cb_group)
         self.create_subscription(GridMap, "/fused_map", self._on_map, 10, callback_group=self._cb_group)
+        self.create_subscription(
+            PoseWithCovarianceStamped, "/bird/dog_pose_est", self._on_tag_pose, 10, callback_group=self._cb_group
+        )
 
         self._action_server = ActionServer(
             self,
@@ -172,6 +176,9 @@ class DogCommander(Node):
 
     def _on_map(self, msg: GridMap) -> None:
         self._fused_map = msg
+
+    def _on_tag_pose(self, _msg: PoseWithCovarianceStamped) -> None:
+        self._last_tag_pose_t = self._sim_now()
 
     def _sim_now(self) -> float:
         return self.get_clock().now().nanoseconds * 1e-9
@@ -200,12 +207,25 @@ class DogCommander(Node):
             goal_handle.abort()
             return res
 
-        # Phase 1: Walk to take-off pose (<= 0.05 m, <= 0.08 rad).
+        # Phase 1: Walk to take-off pose (<= 0.035 m, <= 0.06 rad) with Bird in BUDDY tracking AprilTag.
         gx = goal.takeoff_pose.pose.position.x
         gy = goal.takeoff_pose.pose.position.y
         gyaw = yaw_from_quat(goal.takeoff_pose.pose.orientation)
         tx = goal.landing_target.pose.position.x
         ty = goal.landing_target.pose.position.y
+        self.get_logger().info(
+            f"Jump goal received: takeoff=({gx:.3f}, {gy:.3f}, yaw={gyaw:.2f}) -> landing=({tx:.3f}, {ty:.3f})"
+        )
+        self._set_bird_mode("BUDDY")
+        # Wait for Bird to swing back from SCOUT_LANDING and re-acquire Dog's AprilTag before approaching cliff.
+        t_return = self._sim_now()
+        while rclpy.ok() and self._sim_now() - t_return < 6.0:
+            self._publish_zero_vel()
+            self._set_bird_mode("BUDDY")
+            now = self._sim_now()
+            if (now - t_return) >= 0.8 and (now - self._last_tag_pose_t) <= 0.4:
+                break
+            time.sleep(0.05)
 
         t0 = self._sim_now()
         arrived = False
@@ -221,9 +241,9 @@ class DogCommander(Node):
                 arrived = True
                 break
             tw = Twist()
-            tw.linear.x = vx
-            tw.linear.y = vy
-            tw.angular.z = wz
+            tw.linear.x = max(-0.4, min(0.45, vx))
+            tw.linear.y = max(-0.3, min(0.3, vy))
+            tw.angular.z = max(-0.6, min(0.6, wz))
             self._cmd_vel_pub.publish(tw)
             time.sleep(0.02)
 
@@ -252,13 +272,14 @@ class DogCommander(Node):
                 break
             time.sleep(0.05)
 
-        self._set_bird_mode("BUDDY")
+        self._set_bird_mode("JUMP_VANTAGE")
         self.get_logger().info(
             f"Map readiness ({'READY' if map_ready else 'TIMEOUT'} after {self._sim_now() - t_accum:.2f}s): "
             f"near_cov={stats.get('near_cov', 0.0):.2f} near_var={stats.get('near_var', 0.0):.4f} "
             f"land_cov={stats.get('land_cov', 0.0):.2f} land_var={stats.get('land_var', 0.0):.4f}"
         )
         if self._require_map_readiness and not map_ready:
+            self._set_bird_mode("BUDDY")
             res.success = False
             res.final_error_m = float("inf")
             res.reason = f"Fused map not ready before timeout ({stats})"
@@ -306,6 +327,7 @@ class DogCommander(Node):
                 stable_since = None
             time.sleep(0.02)
 
+        self._set_bird_mode("BUDDY")
         p = self._odom.pose.pose.position
         final_err = math.hypot(p.x - tx, p.y - ty)
         res.final_error_m = float(final_err)

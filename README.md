@@ -89,9 +89,11 @@ What is built and verified so far:
 | 5. Proof | 7a. Hardening & telemetry · 7b. Evaluation & video | Evidence numbers and the polished video, in real mode | ✅ **Stage 5 / Milestone 1 done** (`81%` Fused vs `0%` Bird-only / `0%` Dog-only / `0%` PIE split `N=100`; `80%` EDU & `60%` Go2 X live `mode:=real` E2E `N=30`, `0/30` GT subs, `100% < 3000 W`; `24`-cell live refusal curve; showcase video; `53/53` ROS + `90/90` training/visibility tests) |
 | 6. Step-up & rough canyon | 8. Step-up finale, all-rough terrain & canyon visuals | Textured all-rough canyon: refuse Gap A, drop-down jump Gap B, step-up jump onto elevated Finale Ledge C in `mode:=real` | ✅ **Stage 6 done** (`rough_v4` + `stepup_v2` dual-skill ONNX dispatch, `< 2 cm` parity; live `mode:=real` **PASS** on EDU `0.437 m`, Go2 X `0.425 m`, & `+0.50 m` refusal control `0` step-ups, `0-N` contact, `< 2100 W`, `0.99×` RTF; 8-cam HD reels) |
 
-**Next up (Plan 9+ / Milestone 2):**
-- **Running locomotion & dynamic run-up jumps:** Fast running locomotion and dynamic run-up jumps across wider gaps (`0.8–1.0 m`) and higher step-ups (`+0.30–0.45 m`), optionally scaled on a higher-tier cloud GPU.
-- **Higher-fidelity environments & multi-canyon evaluation:** Additional textured canyon/urban layouts and multi-seed reliability scaling.
+**Next up (Plan 9+ / Milestone 2 — RTX 5090 Cloud-Training Sprint):**
+- **Dynamic running locomotion & run-up parkour:** Fast running gait, approach-speed planning, and dynamic run-up jumps across wider gaps (`0.8–1.2 m`), higher upward ledges (`+0.30–0.45 m`), and `+0.14 m` far-side occluder hurdles.
+- **Unified parkour policy & Go2 X reliability:** Scale to `4,096–8,192` envs on a rented RTX 5090 (32 GB) with a larger/recurrent (GRU) or height-map CNN policy (or multi-teacher DAgger distillation) to unify drop-downs, step-ups, and run-up jumps with zero regression, tighten continuous 4-foot stance hold (`≥ 95%`), and push Go2 X LiDAR-only E2E reliability toward Go2 EDU (`85–95%`).
+- **Realistic continuous terrain & sculpted environments:** Replace 20 cm box tiles with `2–5 cm` continuous eroded heightfields (`hfield`) / triangulated rock meshes (`< 2 cm` CPU–Warp parity), procedural craggy 3D canyon walls/boulders/talus piles, atmospheric fog/lighting, multi-biome courses (desert canyon, alpine scree, urban rubble), and optional **Blender Cycles/EEVEE** offline replay of `render_trace.bin` for photorealistic showcase reels.
+- **Active Bird perception, diagonal/chained parkour & sim-to-real hardening:** Active Bird viewpoint planning to minimize landing map variance, AprilTag occlusion recovery, non-axis-aligned / diagonal jumps across tilted slopes, Bird companion personality motion, and heavier domain randomization (actuator latency, slippery gravel friction, COM/payload shifts).
 
 **Out of scope for now:** vision-language models (too heavy for the local PC), PX4 flight software, and real hardware.
 

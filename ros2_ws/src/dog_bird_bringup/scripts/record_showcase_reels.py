@@ -165,7 +165,13 @@ def main() -> int:
     ap.add_argument("--timeout-wall-s", type=float, default=150.0)
     ap.add_argument("--skip-record", action="store_true", help="Reuse existing trajectory.npz in --out-dir.")
     ap.add_argument("--fps", type=int, default=30)
+    ap.add_argument("--launch-file", type=str, default="stage4_mission.launch.py")
+    ap.add_argument("--scene", type=Path, default=SCENE_XML)
+    ap.add_argument("--target-x", type=float, default=TARGET_XY[0])
+    ap.add_argument("--target-y", type=float, default=TARGET_XY[1])
+    ap.add_argument("--jump-policy", type=str, default="")
     args = ap.parse_args()
+    target_xy = (float(args.target_x), float(args.target_y))
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     traj_npz = args.out_dir / "trajectory.npz"
@@ -177,19 +183,22 @@ def main() -> int:
     if not args.skip_record:
         env = os.environ.copy()
         env["DOGBIRD_REPO_ROOT"] = str(REPO_ROOT)
+        launch_cmd = [
+            "ros2",
+            "launch",
+            "dog_bird_bringup",
+            args.launch_file,
+            "mode:=real",
+            "rviz:=false",
+            "enable_dog_depth:=true",
+            "record_maps:=false",
+            f"eval_summary_path:={summary_path}",
+            f"render_trace_path:={trace_bin_path}",
+        ]
+        if args.jump_policy:
+            launch_cmd.append(f"jump_policy:={args.jump_policy}")
         proc = subprocess.Popen(
-            [
-                "ros2",
-                "launch",
-                "dog_bird_bringup",
-                "stage4_mission.launch.py",
-                "mode:=real",
-                "rviz:=false",
-                "enable_dog_depth:=true",
-                "record_maps:=false",
-                f"eval_summary_path:={summary_path}",
-                f"render_trace_path:={trace_bin_path}",
-            ],
+            launch_cmd,
             env=env,
             start_new_session=True,
             stdout=subprocess.DEVNULL,
@@ -235,7 +244,7 @@ def main() -> int:
 
         eval_data = json.loads(summary_path.read_text()) if summary_path.is_file() else {}
         fxyz = eval_data.get("final_dog_xyz", [0.0, 0.0, 0.0])
-        terr = math.hypot(float(fxyz[0]) - TARGET_XY[0], float(fxyz[1]) - TARGET_XY[1])
+        terr = math.hypot(float(fxyz[0]) - target_xy[0], float(fxyz[1]) - target_xy[1])
         no_fc = not bool(eval_data.get("had_failure_contact", True))
         print(
             f"[reels] Captured {len(t_arr)} samples ({t_arr[-1] - t_arr[0]:.2f}s sim) | "
@@ -287,11 +296,15 @@ def main() -> int:
             str(TRAINING_PYTHON),
             str(RENDER_SCRIPT),
             "--scene",
-            str(SCENE_XML),
+            str(args.scene),
             "--data-dir",
             str(args.out_dir),
             "--fps",
             str(args.fps),
+            "--target-x",
+            str(target_xy[0]),
+            "--target-y",
+            str(target_xy[1]),
         ],
         env=renv,
         check=True,

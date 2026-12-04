@@ -62,6 +62,7 @@ def generate_launch_description() -> LaunchDescription:
     robot_config_yaml = LaunchConfiguration("robot_config_yaml")
     walk_policy = LaunchConfiguration("walk_policy")
     jump_policy = LaunchConfiguration("jump_policy")
+    stepup_policy = LaunchConfiguration("stepup_policy")
 
     is_real = IfCondition(PythonExpression(["'", mode, "' == 'real'"]))
     is_oracle = IfCondition(PythonExpression(["'", mode, "' == 'oracle'"]))
@@ -85,6 +86,7 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument("robot_config_yaml", default_value=default_robot_cfg),
         DeclareLaunchArgument("walk_policy", default_value=default_walk_onnx),
         DeclareLaunchArgument("jump_policy", default_value=default_jump_onnx),
+        DeclareLaunchArgument("stepup_policy", default_value=""),
 
         Node(
             package="dog_bird_sim",
@@ -96,6 +98,7 @@ def generate_launch_description() -> LaunchDescription:
                 "robot_config_yaml": robot_config_yaml,
                 "walk_onnx": walk_policy,
                 "jump_onnx": jump_policy,
+                "stepup_onnx": stepup_policy,
                 "enable_rendering": enable_rendering,
                 "enable_dog_depth": enable_dog_depth,
                 "enable_lidar": True,

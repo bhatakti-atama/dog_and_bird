@@ -276,12 +276,14 @@ def check_scene_visibility(
             and abs(pt[2] - landing_z) <= landing_z_tol
         )
 
+    near_z = takeoff_z - 0.32
+
     def _is_near_edge(pt: np.ndarray) -> bool:
         u, v = _to_local_uv(pt)
         return (
             near_edge_x_range[0] <= u <= near_edge_x_range[1]
             and -0.8 <= v <= 0.8
-            and abs(pt[2]) <= 0.04
+            and abs(pt[2] - near_z) <= 0.05
         )
 
     # 1. Dog L1 LiDAR (360 deg x 90 deg hemisphere in lidar_l1 +Z local frame, 0.05..20 m).

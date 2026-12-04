@@ -39,12 +39,16 @@ from src.tasks.velocity.rl import VelocityOnPolicyRunner
 from dogbird_training.jump_rules import FAILURE_GEOM_PATTERN
 from dogbird_training.robot import go2_entity_cfg
 from dogbird_training.tasks import jump_mdp
-from dogbird_training.terrains import FlatJumpTerrainCfg, GapDropTerrainCfg
+from dogbird_training.terrains import FlatJumpTerrainCfg, GapDropTerrainCfg, StepUpLedgeTerrainCfg
 
 TASK_ID = "DogBird-GO2-StandJump"
 FULL_GRID_TASK_ID = "DogBird-GO2-StandJump-FullGrid"
 ROUGH_TASK_ID = "DogBird-GO2-StandJump-Rough"
 ROUGH_SOFT_TASK_ID = "DogBird-GO2-StandJump-Rough-Soft"
+UNIFIED_TASK_ID = "DogBird-GO2-StandJump-Unified"
+UNIFIED_SOFT_TASK_ID = "DogBird-GO2-StandJump-Unified-Soft"
+STEPUP_TASK_ID = "DogBird-GO2-StepUp"
+STEPUP_SOFT_TASK_ID = "DogBird-GO2-StepUp-Soft"
 SOFT_TASK_ID = "DogBird-GO2-StandJump-Soft"
 VERTICAL_TASK_ID = "DogBird-GO2-JumpVertical"
 DISTANCE_TASK_ID = "DogBird-GO2-JumpDistance"
@@ -60,14 +64,14 @@ TERRAIN_COLUMNS = 10
 registered this many times. Each copy draws its own random drops."""
 
 
-def stand_jump_entity_cfg():
+def stand_jump_entity_cfg(scan_z_offset: float = 0.0):
     """The DC-motor Go2 with a `scan_center` site on the base for the height grid."""
     cfg = go2_entity_cfg()
     base_spec_fn = cfg.spec_fn
 
     def spec_fn():
         spec = base_spec_fn()
-        spec.body("base_link").add_site(name="scan_center", pos=[SCAN_CENTER_AHEAD_M, 0.0, 0.0])
+        spec.body("base_link").add_site(name="scan_center", pos=[SCAN_CENTER_AHEAD_M, 0.0, scan_z_offset])
         return spec
 
     cfg.spec_fn = spec_fn
@@ -182,6 +186,150 @@ def stand_jump_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
 def stand_jump_rough_soft_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     """Plan 5 soft-contact curriculum phase for rough landings (jump_success stays strict 0-N)."""
     return _configure_rough_env(_jump_env_cfg("gap", play, strict_contact=play), play=play)
+
+
+def _configure_unified_env(cfg: ManagerBasedRlEnvCfg, play: bool) -> ManagerBasedRlEnvCfg:
+    """Plan 8 unified task: 50% rough drop-down gaps + 50% rough step-up ledges, all with rough takeoffs."""
+    cfg.scene.num_envs = 1024
+    cfg.scene.terrain.terrain_generator.num_rows = 4
+    cfg.scene.terrain.terrain_generator.num_cols = 8
+    cfg.scene.terrain.terrain_generator.curriculum = False
+    cfg.curriculum = {}
+    cfg.scene.terrain.max_init_terrain_level = None
+
+    sub_terrains: dict[str, Any] = {}
+    drop_specs = (
+        ((0.00, 0.00), 0.00, (0.00, 0.015), (0.10, 0.55)),
+        ((0.01, 0.02), 0.00, (0.01, 0.02), (0.10, 0.55)),
+        ((0.015, 0.025), 0.00, (0.01, 0.02), (0.10, 0.55)),
+        ((0.02, 0.035), 0.00, (0.01, 0.02), (0.10, 0.50)),
+    )
+    for i, (r_range, lip_h, tr_range, w_range) in enumerate(drop_specs):
+        sub_terrains[f"gap_drop_{i}"] = stand_jump_terrain(
+            gap_width_range=w_range,
+            random_drop_max_by_difficulty=None,
+            roughness_range=r_range,
+            takeoff_roughness_range=tr_range,
+            far_lip_height=lip_h,
+            clamp_far_lip_to_drop=True,
+            clamp_roughness_to_drop=True,
+            rubble_patch_size=(1.4, 1.4),
+            takeoff_rubble_patch_size=(1.2, 1.4),
+        )
+
+    stepup_specs = (
+        ((0.00, 0.00), (0.14, 0.20), (0.00, 0.00), (0.00, 0.015)),
+        ((0.00, 0.00), (0.15, 0.22), (0.01, 0.02), (0.01, 0.02)),
+        ((0.00, 0.00), (0.16, 0.23), (0.01, 0.02), (0.01, 0.02)),
+        ((0.00, 0.00), (0.15, 0.22), (0.015, 0.025), (0.01, 0.02)),
+    )
+    for i, (w_range, rise_range, r_range, tr_range) in enumerate(stepup_specs):
+        sub_terrains[f"step_up_{i}"] = StepUpLedgeTerrainCfg(
+            gap_width_range=w_range,
+            rise_range=rise_range,
+            rise_mode="difficulty",
+            roughness_range=r_range,
+            takeoff_roughness_range=tr_range,
+            rubble_patch_size=(1.4, 1.4),
+            takeoff_rubble_patch_size=(1.2, 1.4),
+        )
+
+    cfg.scene.terrain.terrain_generator.sub_terrains = sub_terrains
+    cfg.sim.njmax = 300
+    cfg.sim.nconmax = 24
+    cfg.sim.mujoco.ccd_iterations = 50
+    # Keep scan_center at z=0.0 in base_link (exact match to rough_v4, sim2sim.py, and C++ PolicyRunner;
+    # non-zero z in base_link swings X by z*sin(pitch) during takeoff and breaks <2 cm CPU-Warp parity).
+    cfg.events["reset_base"].params["pose_range"]["x"] = (0.05, 0.22)
+    cfg.rewards["hold_still"].weight = -4.0
+    cfg.rewards["settle"].weight = 10.0
+    cfg.rewards["stand_pose"].weight = 4.0
+    cfg.rewards["feet_planted"] = RewardTermCfg(
+        func=jump_mdp.feet_planted, weight=8.0, params={"command_name": "jump"}
+    )
+    if not play:
+        cfg.observations["actor"].terms["height_grid"] = ObservationTermCfg(
+            func=jump_mdp.synthesized_height_grid,
+            params={"sensor_name": "jump_scan", "command_name": "jump"},
+        )
+        cfg.observations["actor"].terms["height_uncertainty"] = ObservationTermCfg(
+            func=jump_mdp.synthesized_height_uncertainty,
+            params={"sensor_name": "jump_scan", "command_name": "jump"},
+        )
+    return cfg
+
+
+def stand_jump_unified_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+    """Plan 8 strict 0-N unified drop-down + step-up jump task (596-float ONNX ABI)."""
+    return _configure_unified_env(_jump_env_cfg("gap", play, strict_contact=True), play=play)
+
+
+def stand_jump_unified_soft_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+    """Plan 8 soft-contact warm-up phase for unified drop-down + step-up jumps (eval stays strict 0-N)."""
+    return _configure_unified_env(_jump_env_cfg("gap", play, strict_contact=play), play=play)
+
+
+def _configure_stepup_env(cfg: ManagerBasedRlEnvCfg, play: bool) -> ManagerBasedRlEnvCfg:
+    """Plan 8 dedicated standing step-up ledge task (exact 596-float ONNX ABI, 100% step-up terrains)."""
+    cfg.scene.num_envs = 1024
+    cfg.scene.terrain.terrain_generator.num_rows = 4
+    cfg.scene.terrain.terrain_generator.num_cols = 8
+    cfg.scene.terrain.terrain_generator.curriculum = False
+    cfg.curriculum = {}
+    cfg.scene.terrain.max_init_terrain_level = None
+
+    stepup_specs = (
+        ((0.00, 0.00), (0.14, 0.20), (0.00, 0.00), (0.00, 0.015)),
+        ((0.00, 0.00), (0.14, 0.20), (0.01, 0.02), (0.01, 0.02)),
+        ((0.00, 0.00), (0.15, 0.22), (0.00, 0.015), (0.01, 0.02)),
+        ((0.00, 0.00), (0.15, 0.22), (0.01, 0.02), (0.01, 0.02)),
+        ((0.00, 0.00), (0.18, 0.22), (0.01, 0.02), (0.01, 0.02)),
+        ((0.00, 0.00), (0.16, 0.24), (0.01, 0.02), (0.01, 0.02)),
+        ((0.00, 0.00), (0.15, 0.22), (0.015, 0.025), (0.01, 0.02)),
+        ((0.00, 0.00), (0.15, 0.20), (0.015, 0.025), (0.01, 0.02)),
+    )
+    sub_terrains: dict[str, Any] = {}
+    for i, (w_range, rise_range, r_range, tr_range) in enumerate(stepup_specs):
+        sub_terrains[f"step_up_{i}"] = StepUpLedgeTerrainCfg(
+            gap_width_range=w_range,
+            rise_range=rise_range,
+            rise_mode="difficulty",
+            roughness_range=r_range,
+            takeoff_roughness_range=tr_range,
+            rubble_patch_size=(1.4, 1.4),
+            takeoff_rubble_patch_size=(1.2, 1.4),
+        )
+    cfg.scene.terrain.terrain_generator.sub_terrains = sub_terrains
+    cfg.sim.njmax = 300
+    cfg.sim.nconmax = 24
+    cfg.sim.mujoco.ccd_iterations = 50
+    cfg.events["reset_base"].params["pose_range"]["x"] = (0.06, 0.20)
+    cfg.rewards["hold_still"].weight = -4.0
+    cfg.rewards["settle"].weight = 10.0
+    cfg.rewards["stand_pose"].weight = 4.0
+    cfg.rewards["feet_planted"] = RewardTermCfg(
+        func=jump_mdp.feet_planted, weight=8.0, params={"command_name": "jump"}
+    )
+    if not play:
+        cfg.observations["actor"].terms["height_grid"] = ObservationTermCfg(
+            func=jump_mdp.synthesized_height_grid,
+            params={"sensor_name": "jump_scan", "command_name": "jump"},
+        )
+        cfg.observations["actor"].terms["height_uncertainty"] = ObservationTermCfg(
+            func=jump_mdp.synthesized_height_uncertainty,
+            params={"sensor_name": "jump_scan", "command_name": "jump"},
+        )
+    return cfg
+
+
+def stepup_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+    """Plan 8 strict 0-N dedicated step-up ledge jump task (596-float ONNX ABI)."""
+    return _configure_stepup_env(_jump_env_cfg("gap", play, strict_contact=True), play=play)
+
+
+def stepup_soft_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+    """Plan 8 soft-contact warm-up for dedicated step-up ledge jump task."""
+    return _configure_stepup_env(_jump_env_cfg("gap", play, strict_contact=play), play=play)
 
 
 def stand_jump_soft_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
@@ -402,6 +550,10 @@ for _task_id, _make, _exp in (
     (FULL_GRID_TASK_ID, stand_jump_full_grid_env_cfg, "go2_stand_jump"),
     (ROUGH_TASK_ID, stand_jump_rough_env_cfg, "go2_stand_jump_rough"),
     (ROUGH_SOFT_TASK_ID, stand_jump_rough_soft_env_cfg, "go2_stand_jump_rough"),
+    (UNIFIED_TASK_ID, stand_jump_unified_env_cfg, "go2_stand_jump_unified"),
+    (UNIFIED_SOFT_TASK_ID, stand_jump_unified_soft_env_cfg, "go2_stand_jump_unified"),
+    (STEPUP_TASK_ID, stepup_env_cfg, "go2_step_up"),
+    (STEPUP_SOFT_TASK_ID, stepup_soft_env_cfg, "go2_step_up"),
     (SOFT_TASK_ID, stand_jump_soft_env_cfg, "go2_stand_jump"),
     (DISTANCE_TASK_ID, jump_distance_env_cfg, "go2_jump_distance"),
     (VERTICAL_TASK_ID, jump_vertical_env_cfg, "go2_jump_vertical"),

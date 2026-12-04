@@ -49,6 +49,7 @@ class MujocoSimNode : public rclcpp::Node {
   std::string robot_config_yaml_;
   std::string walk_onnx_;
   std::string jump_onnx_;
+  std::string stepup_onnx_;
   double dog_init_x_{2.0};
   double dog_init_y_{2.0};
   double dog_init_z_{0.32};

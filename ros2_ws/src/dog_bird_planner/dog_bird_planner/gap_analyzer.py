@@ -111,29 +111,34 @@ def assess_gap_from_grid_map(
         )
     z_near = statistics.median(near_zs)
 
-    # 2. Scan longitudinal profile from u = 0.10 to scan_max_u to locate near edge and far edge.
+    # 2. Scan longitudinal profile from u = 0.10 to scan_max_u to locate drop-down gap OR step-up ledge.
     v_samples = [round(-0.30 + i * step, 4) for i in range(int(round(0.60 / step)) + 1)]
     us: list[float] = []
     slice_is_near: list[bool] = []
     slice_is_far: list[bool] = []
+    slice_is_step_up: list[bool] = []
 
     u = 0.10
     while u <= scan_max_u + 1e-6:
         near_ok = 0
         far_ok = 0
+        up_ok = 0
         for v in v_samples:
             ok, z, _ = acc.lookup(*_to_world(dog_xy, jump_yaw, u, v))
             if ok:
-                if z >= z_near - 0.09:
+                if z_near - 0.09 <= z <= z_near + 0.10:
                     near_ok += 1
                 if z_near - 0.48 <= z <= z_near + 0.15:
                     far_ok += 1
+                if z >= z_near + 0.11:
+                    up_ok += 1
         us.append(u)
         slice_is_near.append(near_ok >= 0.5 * len(v_samples))
         slice_is_far.append(far_ok >= 0.6 * len(v_samples))
+        slice_is_step_up.append(up_ok >= 0.5 * len(v_samples))
         u += step
 
-    # Near edge: first index after u >= 0.25 where near plateau drops off.
+    min_run = max(3, int(round(0.25 / step)))
     near_edge_idx: int | None = None
     for i, u_val in enumerate(us):
         if u_val >= 0.25 and not slice_is_near[i]:
@@ -143,32 +148,56 @@ def assess_gap_from_grid_map(
         return GapAssessment(
             0.0, 0.0, 0.0, 0.0, RouteDecision.DECISION_REFUSE, "No gap edge detected ahead in fine map", None, None
         )
-    # Near edge lies halfway between last near-plateau slice and first pit slice.
     u_near = us[near_edge_idx] - 0.5 * step
 
-    # Far edge: first index after near_edge_idx + 1 where landing surface stays solid for >= 0.25 m.
-    min_run = max(3, int(round(0.25 / step)))
-    far_edge_idx: int | None = None
-    for i in range(near_edge_idx + 1, len(us) - min_run + 1):
-        if all(slice_is_far[i : i + min_run]):
-            far_edge_idx = i
+    # Check if this obstacle is a step-up ledge (elevated surface starting at or right after near_edge_idx).
+    step_up_idx: int | None = None
+    for i in range(near_edge_idx, len(us) - min_run + 1):
+        if all(slice_is_step_up[i : i + min_run]):
+            step_up_idx = i
             break
-    if far_edge_idx is None:
-        return GapAssessment(
-            scan_max_u - u_near,
-            0.0,
-            0.0,
-            0.0,
-            RouteDecision.DECISION_REFUSE,
-            f"No far landing detected within {scan_max_u - u_near:.2f} m of near edge",
-            None,
-            None,
-        )
-    u_far = us[far_edge_idx] - 0.5 * step
-    measured_width = max(0.0, u_far - u_near)
+
+    is_step_up = False
+    if step_up_idx is not None and (us[step_up_idx] - us[near_edge_idx]) <= 0.35:
+        is_step_up = True
+        u_far = us[step_up_idx] - 0.5 * step
+        measured_width = max(0.0, u_far - u_near)
+        # Flush vertical step-up risers can span 1-3 transitional 5 cm grid cells without any pit.
+        has_pit = False
+        for u_chk in us[near_edge_idx:step_up_idx]:
+            for v in v_samples:
+                ok_p, zp, _ = acc.lookup(*_to_world(dog_xy, jump_yaw, u_chk, v))
+                if ok_p and zp < z_near - 0.10:
+                    has_pit = True
+                    break
+            if has_pit:
+                break
+        if measured_width < 0.08 or (not has_pit and measured_width <= 0.16):
+            measured_width = 0.0
+    else:
+        far_edge_idx: int | None = None
+        for i in range(near_edge_idx + 1, len(us) - min_run + 1):
+            if all(slice_is_far[i : i + min_run]):
+                far_edge_idx = i
+                break
+        if far_edge_idx is None:
+            return GapAssessment(
+                scan_max_u - u_near,
+                0.0,
+                0.0,
+                0.0,
+                RouteDecision.DECISION_REFUSE,
+                f"No far landing detected within {scan_max_u - u_near:.2f} m of near edge",
+                None,
+                None,
+            )
+        u_far = us[far_edge_idx] - 0.5 * step
+        measured_width = max(0.0, u_far - u_near)
 
     # 3. Evaluate candidate 0.70 m x 0.70 m foothold patches across lateral offsets v_cand.
-    u_land_center = u_far + landing_offset_m
+    eff_landing_offset = 0.42 if is_step_up else landing_offset_m
+    eff_standoff = 0.42 if is_step_up else takeoff_standoff_m
+    u_land_center = u_far + eff_landing_offset
     best_cand: tuple[float, float, float, float, float] | None = None  # (score, -|v|, v_cand, z_land, rough)
 
     for v_cand in (0.0, -0.20, 0.20, -0.40, 0.40):
@@ -252,7 +281,7 @@ def assess_gap_from_grid_map(
             None,
         )
 
-    to_u = u_near - takeoff_standoff_m
+    to_u = u_near - eff_standoff
     land_u = u_land_center
     to_x, to_y = _to_world(dog_xy, jump_yaw, to_u, v_best)
     la_x, la_y = _to_world(dog_xy, jump_yaw, land_u, v_best)

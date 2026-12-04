@@ -12,7 +12,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from dogbird_training.terrains import GapDropTerrainCfg
+from dogbird_training.terrains import GapDropTerrainCfg, StepUpLedgeTerrainCfg
 
 SWEEP_GAP_WIDTHS = tuple(round(0.10 * i, 2) for i in range(1, 11))  # 0.10 ... 1.00 m
 SWEEP_DROPS = (0.05, 0.15, 0.25, 0.40)
@@ -26,6 +26,7 @@ def export_gap_scene(
     path: Path,
     far_lip_height: float = 0.0,
     foothold_cell: float = 0.20,
+    takeoff_roughness: float = 0.0,
 ) -> Path:
     """Write one GapDropTerrainCfg patch with fixed values, in a body named 'terrain'."""
     cfg = replace(
@@ -33,11 +34,43 @@ def export_gap_scene(
         gap_width_range=(gap_width, gap_width),
         drop_range=(drop, drop),
         roughness_range=(roughness, roughness),
+        takeoff_roughness_range=(takeoff_roughness, takeoff_roughness),
+        takeoff_rubble_patch_size=(1.8, 1.8) if takeoff_roughness > 0.0 else None,
         far_lip_height=far_lip_height,
         foothold_cell=foothold_cell,
     )
     spec = mujoco.MjSpec()
     spec.modelname = f"gap_w{gap_width:.2f}_d{drop:.2f}"
+    spec.worldbody.add_body(name="terrain")
+    cfg.function(0.0, spec, np.random.default_rng(seed))
+    spec.worldbody.add_light(pos=[cfg.size[0] / 2, cfg.size[1] / 2, 6.0], dir=[0, 0, -1])
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(spec.to_xml())
+    return path
+
+
+def export_step_up_scene(
+    rise: float,
+    roughness: float,
+    seed: int,
+    path: Path,
+    gap_width: float = 0.0,
+    takeoff_roughness: float = 0.0,
+    foothold_cell: float = 0.20,
+) -> Path:
+    """Write one StepUpLedgeTerrainCfg patch with fixed values, in a body named 'terrain'."""
+    cfg = StepUpLedgeTerrainCfg(
+        gap_width_range=(gap_width, gap_width),
+        rise_range=(rise, rise),
+        roughness_range=(roughness, roughness),
+        takeoff_roughness_range=(takeoff_roughness, takeoff_roughness),
+        rubble_patch_size=(1.8, 1.8) if roughness > 0.0 else None,
+        takeoff_rubble_patch_size=(1.8, 1.8) if takeoff_roughness > 0.0 else None,
+        foothold_cell=foothold_cell,
+    )
+    spec = mujoco.MjSpec()
+    spec.modelname = f"stepup_r{rise:.2f}_w{gap_width:.2f}"
     spec.worldbody.add_body(name="terrain")
     cfg.function(0.0, spec, np.random.default_rng(seed))
     spec.worldbody.add_light(pos=[cfg.size[0] / 2, cfg.size[1] / 2, 6.0], dir=[0, 0, -1])

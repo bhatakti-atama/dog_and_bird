@@ -94,7 +94,7 @@ def rank_routes(
     coarse_map: GridMap | None,
     refused_ids: set[str],
     *,
-    wall_height_threshold_m: float = 0.35,
+    wall_height_threshold_m: float = 0.45,
     wall_penalty_m: float = 100.0,
 ) -> list[CandidateRoute]:
     """Rank non-refused routes by length + tall-wall blockage penalty on the coarse map.
@@ -138,11 +138,12 @@ def detect_gap_ahead(
     *,
     lookahead_m: float = 1.45,
     drop_threshold_m: float = 0.14,
+    step_up_threshold_m: float = 0.13,
     step_m: float = 0.10,
 ) -> tuple[bool, tuple[float, float], float]:
-    """Scan ahead along the active route segment from Dog for an elevation drop (no hardcoded gap coords).
+    """Scan ahead along the active route segment from Dog for a drop-down gap OR step-up ledge.
 
-    Returns (found, approx_gap_xy, crossing_yaw).
+    Returns (found, approx_obstacle_xy, crossing_yaw).
     """
     if grid_map is None or wp_idx >= len(route.waypoints):
         return False, (0.0, 0.0), 0.0
@@ -168,6 +169,8 @@ def detect_gap_ahead(
     d = 0.25
     drop_streak = 0
     first_drop_d: float | None = None
+    rise_streak = 0
+    first_rise_d: float | None = None
     while d <= max_d + 1e-6:
         px = dog_xy[0] + d * ux
         py = dog_xy[1] + d * uy
@@ -177,13 +180,27 @@ def detect_gap_ahead(
             if first_drop_d is None:
                 first_drop_d = d
             if drop_streak >= 2:
-                # Approximate gap center ~0.35 m past first drop point.
                 cx = dog_xy[0] + (first_drop_d + 0.35) * ux
                 cy = dog_xy[1] + (first_drop_d + 0.35) * uy
                 return True, (cx, cy), yaw
+            rise_streak = 0
+            first_rise_d = None
+        elif ok and z > z_here + step_up_threshold_m:
+            rise_streak += 1
+            if first_rise_d is None:
+                first_rise_d = d
+            if rise_streak >= 2:
+                # Approximate step-up ledge center ~0.25 m past riser face.
+                cx = dog_xy[0] + (first_rise_d + 0.25) * ux
+                cy = dog_xy[1] + (first_rise_d + 0.25) * uy
+                return True, (cx, cy), yaw
+            drop_streak = 0
+            first_drop_d = None
         else:
             drop_streak = 0
             first_drop_d = None
+            rise_streak = 0
+            first_rise_d = None
         d += step_m
 
     return False, (0.0, 0.0), yaw

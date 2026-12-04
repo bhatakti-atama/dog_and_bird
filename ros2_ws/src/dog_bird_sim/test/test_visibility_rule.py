@@ -225,3 +225,77 @@ def test_eval_world_gen_rejects_unoccluded_worlds(tmp_path):
     assert rep.landing_lidar_hits == 0, rep
     assert rep.landing_depth_hits == 0, rep
     assert rep.bird_landing_hits >= 50, rep
+
+
+def test_stage6_rough_stepup_canyon_visibility():
+    from build_stage2_scene import check_scene_visibility
+
+    stage6_xml = Path(__file__).resolve().parents[1] / "scenes" / "stage6_rough_stepup_canyon.xml"
+    refusal_xml = Path(__file__).resolve().parents[1] / "scenes" / "stage6_stepup_refusal_canyon.xml"
+    assert stage6_xml.is_file(), f"Missing Stage 6 scene {stage6_xml}"
+    assert refusal_xml.is_file(), f"Missing Stage 6 refusal scene {refusal_xml}"
+
+    # Verify Go2 joint ranges strictly inside config/robots/go2_edu.yaml.
+    cfg = load_robot_config(DEFAULT_ROBOT_CONFIG)
+    m = mujoco.MjModel.from_xml_path(str(stage6_xml))
+    checked = 0
+    for j in range(m.njnt):
+        name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_JOINT, j) or ""
+        if not name.startswith("dog/"):
+            continue
+        group = group_for_joint(name.removeprefix("dog/"))
+        if group is None:
+            continue
+        lo, hi = (math.radians(v) for v in cfg.joints[group].range_deg)
+        assert m.jnt_range[j][0] >= lo - 1e-6 and m.jnt_range[j][1] <= hi + 1e-6, name
+        checked += 1
+    assert checked == 12
+
+    # 1. Gap B (y = -3.0, drop 0.25 m, rough 0.02 m): Dog sees near edge, Bird sees landing.
+    rep_b = check_scene_visibility(
+        stage6_xml,
+        takeoff_xy=(3.70, -3.0),
+        takeoff_z=0.32,
+        near_edge_x_range=(3.75, 4.02),
+        landing_x_range=(4.51, 5.25),
+        landing_z=-0.25,
+        landing_z_tol=0.06,
+        bird_scout_xyz=(4.35, -3.0, 1.60),
+    )
+    assert rep_b.near_edge_lidar_hits >= 20, rep_b
+    assert rep_b.bird_landing_hits >= 50, rep_b
+
+    # 2. Finale Ledge C (+0.20 m step-up from z=-0.25 to z=-0.05 at x=8.20):
+    #    Dog standing at (7.84, 0.0, z=0.07) sees the riser/near edge, while Bird sees the upper terrace.
+    rep_c = check_scene_visibility(
+        stage6_xml,
+        takeoff_xy=(7.84, 0.0),
+        takeoff_z=0.07,
+        near_edge_x_range=(7.88, 8.22),
+        landing_x_range=(8.28, 9.00),
+        landing_z=-0.05,
+        landing_z_tol=0.04,
+        bird_scout_xyz=(8.10, 0.0, 1.75),
+    )
+    assert rep_c.near_edge_lidar_hits >= 20, rep_c
+    assert rep_c.bird_landing_hits >= 50, rep_c
+
+
+def test_stage6_all_walkable_surfaces_are_rough():
+    stage6_xml = Path(__file__).resolve().parents[1] / "scenes" / "stage6_rough_stepup_canyon.xml"
+    m = mujoco.MjModel.from_xml_path(str(stage6_xml))
+    t_bid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "terrain")
+    large_flat_walkable = []
+    rough_cell_count = 0
+    for g in range(m.ngeom):
+        if m.geom_bodyid[g] != t_bid:
+            continue
+        name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g) or ""
+        if name == "canyon_pit_floor":
+            continue
+        if "_cell_" in name:
+            rough_cell_count += 1
+        elif m.geom_size[g][0] > 0.5 or m.geom_size[g][1] > 0.5:
+            large_flat_walkable.append(name)
+    assert not large_flat_walkable, f"Found plain flat walkable boxes: {large_flat_walkable}"
+    assert rough_cell_count >= 900, f"Expected all-rough cells across canyon, got {rough_cell_count}"

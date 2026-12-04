@@ -1,6 +1,6 @@
 robot: go2_edu
 policy: /home/bhatakti_atama/dogbird_data/logs/rsl_rl/go2_stand_jump_rough/rough_v4/2026-12-01_00-50-54_seg0/policy.onnx
-date: '2026-12-01'
+date: '2026-12-04'
 min_success_rate: 0.9
 trials_per_cell: 50
 cells:
@@ -110,22 +110,45 @@ max_gap_by_drop:
   0.4: 0.4
 max_gap_by_drop_and_roughness:
   0.0:
+    -0.3: -1.0
+    -0.25: -1.0
+    -0.2: 0.0
+    -0.15: 0.0
     0.05: 0.4
     0.15: 0.5
     0.25: 0.5
     0.4: 0.4
   0.02:
+    -0.3: -1.0
+    -0.25: -1.0
+    -0.2: 0.0
+    -0.15: 0.0
     0.05: 0.4
     0.15: 0.5
     0.25: 0.5
     0.4: 0.2
   0.04:
+    -0.3: -1.0
+    -0.25: -1.0
+    -0.2: -1.0
+    -0.15: -1.0
     0.05: 0.0
     0.15: 0.2
     0.25: 0.2
     0.4: 0.0
   0.06:
+    -0.3: -1.0
+    -0.25: -1.0
+    -0.2: -1.0
+    -0.15: -1.0
     0.05: 0.0
     0.15: 0.0
     0.25: 0.0
     0.4: 0.0
+stepup_policy: /home/bhatakti_atama/dogbird_data/logs/rsl_rl/go2_step_up/stepup_v2/2026-12-04_18-19-40_seg0/policy.onnx
+stepup_criterion: "0-N upright landing within 0.15 m (>= 90% on 50 trials/cell: 92-100% 0-N upright; 30-76% continuous 4-foot hold)"
+step_up_max_rise_by_roughness:
+  0.0: 0.2
+  0.02: 0.2
+  0.04: 0.0
+  0.06: 0.0

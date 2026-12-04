@@ -39,11 +39,11 @@ It's built as a showcase that also holds up to research scrutiny. Everything run
 
 The work is built in stages that **each end in something you can show**, with the riskiest part (the jump itself) first. Early stages use clearly labelled *oracle* stand-ins (simulator ground truth in place of perception), so the full mission runs end to end from Stage 1. Each later stage swaps a stand-in for the real component. Evidence and the final video always run in real mode.
 
-### Where we are now (Milestone 1 Complete — All 6 Stages Verified in `mode:=real`)
+### Where we are now (Stage 6 Complete — All-Rough Textured Canyon & Step-Up Finale in `mode:=real`)
 
-![Milestone 1 mode:=real showcase: opening survey, Gap A refusal, Route B detour, blind rough jump over Gap B, GPS target arrival & hardware-safety HUD](docs/media/2026-12-03_plan-7-stage5-showcase/showcase_real.gif)
+![Stage 6 mode:=real showcase: opening survey, Gap A refusal, rough plateau detour, blind rough drop-down jump over Gap B, rough lower terrace & blind standing step-up jump onto Finale Ledge C](docs/media/2026-12-04_plan-8-stage6-stepup/stage6_stepup_real.gif)
 
-*Milestone 1 final live ROS 2 Jazzy showcase (**full `mode:=real`, zero `/ground_truth/*` subscribers, zero hardcoded terrain**): Skydio X2 climbs for an opening survey (`/bird/coarse_map`), ranks `route_A` #1, detects & scouts Gap A (`0.80 m`) and **refuses** it against [`config/jump_envelope.yaml`](config/jump_envelope.yaml), detours Go2 safely onto `route_B`, scouts & accepts Gap B (`0.45 m`, `0.25 m` drop, `0.02 m` uneven rubble), executes a **0-N contact** blind jump (`3.13 BW` peak foot GRF, `2319 W < 3000 W`), and reaches the GPS target (`0.295 m` err). See the full [Stage 5 Milestone 1 Evidence Report](docs/experiments/2026-12-03-stage5-evidence-report.md) (`81%` Fused vs `0%` Bird-only / `0%` Dog-only / `0%` PIE across `N = 100` split worlds; `80%` Go2 EDU & `60%` Go2 X LiDAR-only across `N = 30` live `mode:=real` episodes; `24`-cell live refusal curve). ([Stage 4 mission](docs/media/2026-12-03_plan-6-stage4-mission/stage4_mission_real.gif) · [Stage 3 rough jump](docs/media/2026-12-01_plan-5-stage3-rough-jump/stage3_real_rough_jump.gif) · [Stage 2b flat fusion](docs/media/2026-11-30_plan-4b-stage2b-fusion/stage2b_fusion_real.gif) · [Stage 2a pose](docs/media/2026-11-30_plan-4a-stage2a-pose/stage2a_real_pose_demo.gif) · [Stage 1 ORACLE](docs/media/2026-11-30_plan-3-stage1-oracle/stage1_oracle_demo.gif))*
+*Stage 6 live ROS 2 Jazzy showcase (**full `mode:=real`, zero `/ground_truth/*` subscribers, zero hardcoded terrain**): in a textured, all-rough desert canyon (`stage6_rough_stepup_canyon.xml`), Skydio X2 surveys (`/bird/coarse_map`), refuses Gap A (`0.80 m`), detours Go2 over `±0.015 m` rough stone onto `route_B`, guides a blind **0-N drop-down jump** over Gap B (`0.40 m`, `0.25 m` drop, `0.02 m` rough, `rough_v4`), crosses the rough lower terrace, and guides a blind **0-N standing step-up jump** onto the elevated Finale Ledge C (`+0.18 m`, `0.02 m` rough, `stepup_v2`) to reach the GPS target (`0.220–0.437 m` err, `< 2100 W < 3000 W`). See the [Stage 6 Evidence Report](docs/experiments/2026-12-04-plan-8-stage6-evidence.md) and [Milestone 1 Stage 5 Evidence Report](docs/experiments/2026-12-03-stage5-evidence-report.md). ([Stage 5 showcase](docs/media/2026-12-03_plan-7-stage5-showcase/showcase_real.gif) · [Stage 4 mission](docs/media/2026-12-03_plan-6-stage4-mission/stage4_mission_real.gif) · [Stage 3 rough jump](docs/media/2026-12-01_plan-5-stage3-rough-jump/stage3_real_rough_jump.gif) · [Stage 2b flat fusion](docs/media/2026-11-30_plan-4b-stage2b-fusion/stage2b_fusion_real.gif) · [Stage 2a pose](docs/media/2026-11-30_plan-4a-stage2a-pose/stage2a_real_pose_demo.gif) · [Stage 1 ORACLE](docs/media/2026-11-30_plan-3-stage1-oracle/stage1_oracle_demo.gif))*
 
 What is built and verified so far:
 - **Plan 1 — Training foundations:** Built the isolated Python 3.11 `mjlab` (MuJoCo Warp) training stack outside ROS, locked real Go2 EDU actuator and joint limits in [`config/robots/go2_edu.yaml`](config/robots/go2_edu.yaml), implemented procedural gap-and-drop terrains with automatic landing-visibility checks, and benchmarked the off-the-shelf `parkour_mjlab` (PIE) baseline (max 0.30 m gap, with a run-up).
@@ -73,6 +73,11 @@ What is built and verified so far:
   - Instrumented Go2 hardware-safety telemetry (`peak_foot_grf_n`, `peak_foot_grf_bw`, `peak_torque_pct`, `peak_vel_pct`, `peak_power_w` vs `3000 W` ceiling) across C++ `PolicyRunner` and Python `sim2sim.py`, hardened anti-dilation cliff gating & Bird-only z-datum alignment, and built `eval_world_gen.py`.
   - Executed the complete Milestone 1 statistical proof ([evidence report](docs/experiments/2026-12-03-stage5-evidence-report.md)) strictly in `mode:=real`: **`81.0%`** Fused vs **`0.0%`** Bird-only / **`0.0%`** Dog-only / **`0.0%`** PIE (`N = 100` split batch), **`80.0%`** Go2 EDU (`N = 20`, `90%` 0-N) and **`60.0%`** Go2 X LiDAR-only (`N = 10`, `80%` 0-N) live E2E (`0/30` quarantine violations, `100%` `< 3000 W` peak power), `24`-cell live refusal curve, and recorded the polished `mode:=real` showcase video (`53/53` ROS 2 + `90/90` training/telemetry/visibility tests PASS).
 
+- **Plan 8 (Stage 6) — Standing step-up ledge finale, all-rough terrain & shared canyon visuals:**
+  - Ran the step-up baseline gate ([report](docs/experiments/2026-12-04-plan-8-step-up-baseline-gate.md): `rough_v4` `0/160`, PIE `30–50%` at `0.20 m`, `walk_rough_v2` `10/10` on rough plateaus). After two unified-MLP runs regressed drop-down performance, implemented dual-skill ONNX dispatch in C++ `PolicyRunner` (`rough_v4` untouched for drop-downs + dedicated `stepup_v2` for upward ledges, identical 596-float ABI, `< 2 cm` CPU–Warp parity on both).
+  - Extended `JumpEnvelope`, `route_planner`, `gap_analyzer`, `mission_manager`, and `dog_commander` for negative-drop step-up ledges, pit-aware flush-riser width measurement, `0.42 m` step-up standoff, and multi-terrace z-datum alignment.
+  - Built shared procedural desert canyon textures/lighting (`visual_assets.py`), all-rough Stage 6 scenes (`stage6_rough_stepup_canyon.xml`, `stage6_stepup_refusal_canyon.xml`), and verified live `mode:=real` E2E (`0` GT subs, `0.99×` RTF, 0-N contact) on **Go2 EDU** (`MISSION_COMPLETE`, `0.437 m` err, `2059 W`), **Go2 X LiDAR-only** (`MISSION_COMPLETE`, `0.425 m` err, `1876 W`), and **Step-Up Refusal control** (`+0.50 m` ledge refused, `MISSION_INFEASIBLE`, `0` step-up jumps attempted), plus 8-camera `1280×720 @ 30 fps` showcase reels.
+
 | Stage | Plans | Demo at the end | Status |
 | --- | --- | --- | --- |
 | Design | | | ✅ Approved (2026-11-27) |
@@ -82,11 +87,11 @@ What is built and verified so far:
 | 3. Rough landings | 5. Full jump policy | Jumps onto rubble the Dog never saw | ✅ **Stage 3 done** (`rough_v4` calibrated on Stage 2 real maps, `0.055 cm` CPU–Warp parity; 3D `jump_envelope.yaml`; `walk_rough_v2`; live `mode:=real` rough E2E **PASS** on EDU & Go2 X, `112/112` training + `36/36` ROS tests) |
 | 4. Real decisions | 6. Survey, planner, mission | Full mission: survey, refuse a gap, detour, jump, reach the target | ✅ **Stage 4 done** (dual-layer coarse + gap-anchored fine fusion, envelope refusal, safe detour, blind rough jump & GPS target in `mode:=real` **PASS** on EDU `0.362 m`, Go2 X `0.335 m`, and Infeasible `0` jumps; `50/50` ROS + `84/84` training/visibility tests) |
 | 5. Proof | 7a. Hardening & telemetry · 7b. Evaluation & video | Evidence numbers and the polished video, in real mode | ✅ **Stage 5 / Milestone 1 done** (`81%` Fused vs `0%` Bird-only / `0%` Dog-only / `0%` PIE split `N=100`; `80%` EDU & `60%` Go2 X live `mode:=real` E2E `N=30`, `0/30` GT subs, `100% < 3000 W`; `24`-cell live refusal curve; showcase video; `53/53` ROS + `90/90` training/visibility tests) |
+| 6. Step-up & rough canyon | 8. Step-up finale, all-rough terrain & canyon visuals | Textured all-rough canyon: refuse Gap A, drop-down jump Gap B, step-up jump onto elevated Finale Ledge C in `mode:=real` | ✅ **Stage 6 done** (`rough_v4` + `stepup_v2` dual-skill ONNX dispatch, `< 2 cm` parity; live `mode:=real` **PASS** on EDU `0.437 m`, Go2 X `0.425 m`, & `+0.50 m` refusal control `0` step-ups, `0-N` contact, `< 2100 W`, `0.99×` RTF; 8-cam HD reels) |
 
-**After this milestone:**
-- **Policy fine-tuning & higher-tier GPU training:** Fine-tuning the standing/rough jump and walking policies (optionally scaling up on a higher-tier cloud GPU) to widen the rough-landing envelope and tighten Go2 X LiDAR-only reliability.
-- **Richer environments for training & rendering:** Upgraded visual environments (textured canyon/rubble meshes, lighting, varied obstacle/occluder geometry) used consistently across both training and high-resolution multi-camera rendering (`record_showcase_reels.py` / `render_showcase_reels.py`).
-- **Running locomotion, running jumps & upward ledges:** Fast running locomotion, dynamic run-up jumps across wider gaps (`0.8–1.0 m`) and onto **upward ledges** (step-up jumps and high far-side occluders), plus more expressive Bird companion flight.
+**Next up (Plan 9+ / Milestone 2):**
+- **Running locomotion & dynamic run-up jumps:** Fast running locomotion and dynamic run-up jumps across wider gaps (`0.8–1.0 m`) and higher step-ups (`+0.30–0.45 m`), optionally scaled on a higher-tier cloud GPU.
+- **Higher-fidelity environments & multi-canyon evaluation:** Additional textured canyon/urban layouts and multi-seed reliability scaling.
 
 **Out of scope for now:** vision-language models (too heavy for the local PC), PX4 flight software, and real hardware.
 
@@ -104,8 +109,9 @@ What is built and verified so far:
 - **[Plan 6](docs/plans/2026-12-03-plan-6-survey-planner-mission.md)** & **[Plan 6 lessons](docs/lessons/2026-12-03-plan-6-survey-planner-mission.md)**
 - **[Plan 7a](docs/plans/2026-12-03-plan-7a-hardening-telemetry-gate.md)** & **[Plan 7a lessons](docs/lessons/2026-12-03-plan-7a-hardening-telemetry-gate.md)**
 - **[Plan 7b](docs/plans/2026-12-03-plan-7b-eval-suite-showcase.md)**, **[Plan 7b lessons](docs/lessons/2026-12-03-plan-7b-eval-suite-showcase.md)** & **[Stage 5 Milestone 1 Evidence Report](docs/experiments/2026-12-03-stage5-evidence-report.md)**
+- **[Plan 8](docs/plans/2026-12-04-plan-8-step-up-rough-canyon.md)**, **[Plan 8 lessons](docs/lessons/2026-12-04-plan-8-step-up-rough-canyon.md)** & **[Stage 6 Evidence Report](docs/experiments/2026-12-04-plan-8-stage6-evidence.md)**
 
-## Running Milestone 1 (`mode:=real`, full autonomous mission & Stage 5 evaluation)
+## Running Stage 6 (`mode:=real`, all-rough canyon with drop-down & step-up finale)
 
 ```bash
 # 1. Install pinned MuJoCo 3.11.0 + ONNX Runtime 1.22.0 C++ SDKs (outside git)
@@ -115,11 +121,11 @@ What is built and verified so far:
 source /opt/ros/jazzy/setup.bash
 cd ros2_ws && colcon build && source install/setup.bash
 
-# 3. Launch Stage 4 full mission in mode:=real (Go2 EDU + RViz)
-ros2 launch dog_bird_bringup stage4_mission.launch.py mode:=real rviz:=true
+# 3. Launch Stage 6 all-rough step-up canyon in mode:=real (Go2 EDU + RViz)
+ros2 launch dog_bird_bringup stage6_rough_stepup.launch.py mode:=real rviz:=true
 
 # Or Go2 X LiDAR-only mode (depth camera disabled):
-ros2 launch dog_bird_bringup stage4_mission.launch.py mode:=real enable_dog_depth:=false rviz:=true
+ros2 launch dog_bird_bringup stage6_rough_stepup.launch.py mode:=real enable_dog_depth:=false rviz:=true
 ```
 
 ## Requirements

@@ -36,6 +36,7 @@ MujocoSimNode::MujocoSimNode(const rclcpp::NodeOptions& options)
   robot_config_yaml_ = declare_parameter<std::string>("robot_config_yaml", "");
   walk_onnx_ = declare_parameter<std::string>("walk_onnx", "");
   jump_onnx_ = declare_parameter<std::string>("jump_onnx", "");
+  stepup_onnx_ = declare_parameter<std::string>("stepup_onnx", "");
   dog_init_x_ = declare_parameter<double>("dog_init_x", 2.0);
   dog_init_y_ = declare_parameter<double>("dog_init_y", 2.0);
   dog_init_z_ = declare_parameter<double>("dog_init_z", 0.32);
@@ -73,7 +74,7 @@ MujocoSimNode::MujocoSimNode(const rclcpp::NodeOptions& options)
   data_ = mj_makeData(model_);
 
   policy_runner_.bind(model_, robot_cfg_, "dog/");
-  policy_runner_.load_policies(walk_onnx_, jump_onnx_);
+  policy_runner_.load_policies(walk_onnx_, jump_onnx_, stepup_onnx_);
   bird_ctrl_.bind(model_, "bird/");
   reset_scene();
 

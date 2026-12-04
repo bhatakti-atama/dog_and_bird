@@ -54,8 +54,11 @@ class PolicyRunner {
       const RobotConfig& cfg,
       const std::string& prefix = "dog/");
 
-  /// Load ONNX policies (empty path skips loading that policy).
-  void load_policies(const std::string& walk_onnx, const std::string& jump_onnx);
+  /// Load ONNX policies (empty path skips loading that policy; optional stepup_onnx handles upward ledges).
+  void load_policies(
+      const std::string& walk_onnx,
+      const std::string& jump_onnx,
+      const std::string& stepup_onnx = "");
 
   /// Reset Dog pose to (x, y, z, yaw), default joint angles, IDLE mode.
   void reset(const mjModel* model, mjData* data, double x, double y, double z, double yaw = 0.0);
@@ -112,8 +115,11 @@ class PolicyRunner {
   Ort::Env ort_env_;
   std::unique_ptr<Ort::Session> walk_session_;
   std::unique_ptr<Ort::Session> jump_session_;
+  std::unique_ptr<Ort::Session> stepup_session_;
   std::string walk_in_name_, walk_out_name_;
   std::string jump_in_name_, jump_out_name_;
+  std::string stepup_in_name_, stepup_out_name_;
+  bool use_stepup_session_{false};
 
   int base_body_id_{-1};
   int terrain_body_id_{-1};

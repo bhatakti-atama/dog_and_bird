@@ -48,6 +48,85 @@ def _landing_rgba(t: float) -> tuple[float, float, float, float]:
     return (0.20 + 0.3 * t, 0.45 + 0.3 * t, 0.95, 1.0)
 
 
+def _takeoff_rgba(t: float) -> tuple[float, float, float, float]:
+    """Warm sandstone ramp for rough takeoff cells, t in [0, 1]."""
+    t = min(max(t, 0.0), 1.0)
+    return (0.46 + 0.14 * t, 0.43 + 0.13 * t, 0.39 + 0.11 * t, 1.0)
+
+
+def _step_up_rgba(t: float) -> tuple[float, float, float, float]:
+    """Terracotta/amber ramp for elevated step-up ledge cells, t in [0, 1]."""
+    t = min(max(t, 0.0), 1.0)
+    return (0.68 + 0.20 * t, 0.42 + 0.16 * t, 0.24 + 0.10 * t, 1.0)
+
+
+def _add_box_geom(
+    body,
+    geoms: list[TerrainGeometry],
+    x0: float,
+    x1: float,
+    y0: float,
+    y1: float,
+    z_top: float,
+    z_bottom: float,
+    rgba: tuple[float, float, float, float],
+) -> None:
+    g = body.add_geom(
+        type=mujoco.mjtGeom.mjGEOM_BOX,
+        size=[(x1 - x0) / 2, (y1 - y0) / 2, (z_top - z_bottom) / 2],
+        pos=[(x0 + x1) / 2, (y0 + y1) / 2, (z_top + z_bottom) / 2],
+        rgba=rgba,
+    )
+    geoms.append(TerrainGeometry(geom=g, color=rgba))
+
+
+def _add_takeoff_platform(
+    body,
+    geoms: list[TerrainGeometry],
+    takeoff_length: float,
+    size_y: float,
+    pit_depth: float,
+    takeoff_r: float,
+    cell: float,
+    patch_size: tuple[float, float] | None,
+    rng: np.random.Generator,
+) -> None:
+    """Add flat or rough take-off platform covering x in [0, takeoff_length], y in [0, size_y]."""
+    if takeoff_r <= 0.0:
+        _add_box_geom(body, geoms, 0.0, takeoff_length, 0.0, size_y, 0.0, -pit_depth, _TAKEOFF_RGBA)
+        return
+
+    eps = 1e-6
+    if patch_size is not None:
+        rx, ry = patch_size
+        x_r0 = max(0.0, takeoff_length - rx)
+        y_r0 = max(0.0, 0.5 * size_y - 0.5 * ry)
+        y_r1 = min(size_y, 0.5 * size_y + 0.5 * ry)
+    else:
+        x_r0, y_r0, y_r1 = 0.0, 0.0, size_y
+
+    # Outer flat apron boxes around the rough takeoff patch.
+    if x_r0 > 1e-6:
+        _add_box_geom(body, geoms, 0.0, x_r0 + eps, 0.0, size_y, 0.0, -pit_depth, _TAKEOFF_RGBA)
+    if y_r0 > 1e-6:
+        _add_box_geom(body, geoms, x_r0 - eps, takeoff_length, 0.0, y_r0 + eps, 0.0, -pit_depth, _TAKEOFF_RGBA)
+    if y_r1 < size_y - 1e-6:
+        _add_box_geom(body, geoms, x_r0 - eps, takeoff_length, y_r1 - eps, size_y, 0.0, -pit_depth, _TAKEOFF_RGBA)
+
+    nx = math.ceil((takeoff_length - x_r0) / cell - 1e-9)
+    ny = math.ceil((y_r1 - y_r0) / cell - 1e-9)
+    offsets = rng.uniform(-takeoff_r, takeoff_r, size=(nx, ny))
+    for ix in range(nx):
+        x0 = x_r0 + ix * cell
+        x1 = min(x0 + cell, takeoff_length)
+        for iy in range(ny):
+            y0 = y_r0 + iy * cell
+            y1 = min(y0 + cell, y_r1)
+            top = float(offsets[ix, iy])
+            t = (offsets[ix, iy] + takeoff_r) / (2 * takeoff_r)
+            _add_box_geom(body, geoms, x0 - eps, x1 + eps, y0 - eps, y1 + eps, top, -pit_depth, _takeoff_rgba(t))
+
+
 @dataclass(kw_only=True)
 class GapDropTerrainCfg(SubTerrainCfg):
     """A standing-jump gap onto a lower, uneven landing. Lengths in metres.
@@ -77,6 +156,10 @@ class GapDropTerrainCfg(SubTerrainCfg):
     """Optional (length_x, width_y) active rubble patch starting at x_land, centred on size_y/2.
     When set, only this landing zone is subdivided into foothold_cell boxes and the unused outer
     apron is 3 flat boxes, cutting terrain geom count ~5x for GPU VRAM efficiency."""
+    takeoff_roughness_range: tuple[float, float] = (0.0, 0.0)
+    """Optional +/- height deviation on the take-off platform (0.0 = flat box)."""
+    takeoff_rubble_patch_size: tuple[float, float] | None = None
+    """Optional (length_x, width_y) active rough patch ending at takeoff_length, centred on size_y/2."""
     drop_mode: Literal["difficulty", "random"] = "difficulty"
     """"difficulty": drop interpolated by difficulty. "random": drawn uniformly from drop_range
     with rng, so a curriculum over difficulty raises the gap width alone."""
@@ -136,8 +219,19 @@ class GapDropTerrainCfg(SubTerrainCfg):
             )
             geoms.append(TerrainGeometry(geom=g, color=rgba))
 
-        # Take-off platform, solid down to the pit floor.
-        add_box(0.0, self.takeoff_length, 0.0, size_y, 0.0, -self.pit_depth, _TAKEOFF_RGBA)
+        # Take-off platform, solid down to the pit floor (flat or rough).
+        takeoff_r = _lerp(self.takeoff_roughness_range, difficulty)
+        _add_takeoff_platform(
+            body,
+            geoms,
+            self.takeoff_length,
+            size_y,
+            self.pit_depth,
+            takeoff_r,
+            self.foothold_cell,
+            self.takeoff_rubble_patch_size,
+            rng,
+        )
         # Pit floor under the gap.
         add_box(self.takeoff_length, x_land, 0.0, size_y,
                 -self.pit_depth, -self.pit_depth - _PIT_FLOOR_THICKNESS, _PIT_RGBA)
@@ -227,3 +321,121 @@ class FlatJumpTerrainCfg(SubTerrainCfg):
             geometries=[TerrainGeometry(geom=g, color=rgba)],
             flat_patches={"far_edge": np.array([[self.takeoff_length + w, size_y / 2, 0.0]])},
         )
+
+
+@dataclass(kw_only=True)
+class StepUpLedgeTerrainCfg(SubTerrainCfg):
+    """A standing step-up ledge (optional narrow gap + upward riser onto a rough elevated terrace).
+
+    Geometry contract (local sub-terrain frame, x along jump direction):
+    - take-off platform for x in [0, takeoff_length] around z = 0 (flat or rough);
+    - optional narrow pit for x in (takeoff_length, takeoff_length + w) if w > 0;
+    - elevated landing for x in [takeoff_length + w, size_x] at z = +rise +/- roughness,
+      solid down to -pit_depth (so no hollow underside);
+    - flat_patches["far_edge"] is (takeoff_length + w, size_y / 2, +rise).
+    """
+
+    size: tuple[float, float] = (8.0, 4.0)
+    takeoff_length: float = 3.0
+    gap_width_range: tuple[float, float] = (0.0, 0.0)
+    rise_range: tuple[float, float] = (0.15, 0.30)
+    rise_mode: Literal["difficulty", "random"] = "difficulty"
+    roughness_range: tuple[float, float] = (0.0, 0.04)
+    takeoff_roughness_range: tuple[float, float] = (0.0, 0.02)
+    foothold_cell: float = 0.20
+    pit_depth: float = 2.0
+    rubble_patch_size: tuple[float, float] | None = (1.8, 1.8)
+    takeoff_rubble_patch_size: tuple[float, float] | None = (1.8, 1.8)
+    min_landing_length: float = 3.0
+    flat_patch_sampling: dict[str, FlatPatchSamplingCfg] | None = field(
+        default_factory=lambda: {"far_edge": FlatPatchSamplingCfg(num_patches=1)}
+    )
+
+    def function(
+        self, difficulty: float, spec: mujoco.MjSpec, rng: np.random.Generator
+    ) -> TerrainOutput:
+        body = spec.body("terrain")
+        size_x, size_y = self.size
+        w = _lerp(self.gap_width_range, difficulty)
+        r = _lerp(self.roughness_range, difficulty)
+        takeoff_r = _lerp(self.takeoff_roughness_range, difficulty)
+        rise = (
+            float(rng.uniform(self.rise_range[0], self.rise_range[1]))
+            if self.rise_mode == "random"
+            else _lerp(self.rise_range, difficulty)
+        )
+        x_land = self.takeoff_length + w
+        if not (w >= 0.0 and x_land < size_x):
+            raise ValueError(f"gap width {w} leaves no landing in a {size_x} m terrain")
+        if size_x - x_land < self.min_landing_length:
+            raise ValueError(
+                f"landing length {size_x - x_land:.3f} m is below min_landing_length {self.min_landing_length} m"
+            )
+        if rise - r <= takeoff_r:
+            raise ValueError(
+                f"step-up landing band [{rise - r:.3f}, {rise + r:.3f}] must sit strictly above takeoff_r={takeoff_r:.3f}"
+            )
+
+        geoms: list[TerrainGeometry] = []
+        _add_takeoff_platform(
+            body,
+            geoms,
+            self.takeoff_length,
+            size_y,
+            self.pit_depth,
+            takeoff_r,
+            self.foothold_cell,
+            self.takeoff_rubble_patch_size,
+            rng,
+        )
+        if w > 1e-6:
+            _add_box_geom(
+                body,
+                geoms,
+                self.takeoff_length,
+                x_land,
+                0.0,
+                size_y,
+                -self.pit_depth,
+                -self.pit_depth - _PIT_FLOOR_THICKNESS,
+                _PIT_RGBA,
+            )
+
+        origin = np.array([self.takeoff_length - 0.5, size_y / 2, 0.0])
+        far_edge = {"far_edge": np.array([[x_land, size_y / 2, rise]])}
+
+        if r <= 0.0:
+            _add_box_geom(body, geoms, x_land, size_x, 0.0, size_y, rise, -self.pit_depth, _step_up_rgba(0.5))
+            return TerrainOutput(origin=origin, geometries=geoms, flat_patches=far_edge)
+
+        cell = self.foothold_cell
+        eps = 1e-6
+        if self.rubble_patch_size is not None:
+            rx, ry = self.rubble_patch_size
+            x_r1 = min(size_x, x_land + rx)
+            y_r0 = max(0.0, 0.5 * size_y - 0.5 * ry)
+            y_r1 = min(size_y, 0.5 * size_y + 0.5 * ry)
+        else:
+            x_r1, y_r0, y_r1 = size_x, 0.0, size_y
+
+        if x_r1 < size_x - 1e-6:
+            _add_box_geom(body, geoms, x_r1 - eps, size_x, 0.0, size_y, rise, -self.pit_depth, _step_up_rgba(0.5))
+        if y_r0 > 1e-6:
+            _add_box_geom(body, geoms, x_land, x_r1 + eps, 0.0, y_r0 + eps, rise, -self.pit_depth, _step_up_rgba(0.5))
+        if y_r1 < size_y - 1e-6:
+            _add_box_geom(body, geoms, x_land, x_r1 + eps, y_r1 - eps, size_y, rise, -self.pit_depth, _step_up_rgba(0.5))
+
+        nx = math.ceil((x_r1 - x_land) / cell - 1e-9)
+        ny = math.ceil((y_r1 - y_r0) / cell - 1e-9)
+        offsets = rng.uniform(-r, r, size=(nx, ny))
+        for ix in range(nx):
+            x0 = x_land + ix * cell
+            x1 = min(x0 + cell, x_r1)
+            for iy in range(ny):
+                y0 = y_r0 + iy * cell
+                y1 = min(y0 + cell, y_r1)
+                top = rise + float(offsets[ix, iy])
+                t = (offsets[ix, iy] + r) / (2 * r)
+                _add_box_geom(body, geoms, x0 - eps, x1 + eps, y0 - eps, y1 + eps, top, -self.pit_depth, _step_up_rgba(t))
+
+        return TerrainOutput(origin=origin, geometries=geoms, flat_patches=far_edge)

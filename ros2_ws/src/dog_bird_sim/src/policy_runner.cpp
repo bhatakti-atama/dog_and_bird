@@ -167,7 +167,10 @@ void PolicyRunner::bind(
   last_action_.fill(0.0);
 }
 
-void PolicyRunner::load_policies(const std::string& walk_onnx, const std::string& jump_onnx) {
+void PolicyRunner::load_policies(
+    const std::string& walk_onnx,
+    const std::string& jump_onnx,
+    const std::string& stepup_onnx) {
   Ort::SessionOptions opts;
   opts.SetIntraOpNumThreads(1);
   opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
@@ -182,6 +185,11 @@ void PolicyRunner::load_policies(const std::string& walk_onnx, const std::string
     jump_session_ = std::make_unique<Ort::Session>(ort_env_, jump_onnx.c_str(), opts);
     jump_in_name_ = jump_session_->GetInputNameAllocated(0, alloc).get();
     jump_out_name_ = jump_session_->GetOutputNameAllocated(0, alloc).get();
+  }
+  if (!stepup_onnx.empty()) {
+    stepup_session_ = std::make_unique<Ort::Session>(ort_env_, stepup_onnx.c_str(), opts);
+    stepup_in_name_ = stepup_session_->GetInputNameAllocated(0, alloc).get();
+    stepup_out_name_ = stepup_session_->GetOutputNameAllocated(0, alloc).get();
   }
 }
 
@@ -351,7 +359,9 @@ void PolicyRunner::sample_height_grid(
       double elev = 0.0, var = 0.0;
       if (has_frozen_map_ && lookup_frozen_map(wx, wy, elev, var)) {
         const double dist = sz - elev;
-        if (dist < 0.0 || dist > max_distance_) {
+        if (dist < 0.0) {
+          hgrid_out[i] = 0.0f;
+        } else if (dist > max_distance_) {
           hgrid_out[i] = 1.0f;
         } else {
           hgrid_out[i] = static_cast<float>(dist / max_distance_);
@@ -448,7 +458,12 @@ void PolicyRunner::compute_control_step(
   }
 
   // JUMP_HOLD or JUMP_GO
-  if (!jump_session_) {
+  if (jump_step_count_ == 0) {
+    const double takeoff_ground_z = data->qpos[root_qpos_adr_ + 2] - stand_z_;
+    use_stepup_session_ = (stepup_session_ != nullptr && jump_target_.z > takeoff_ground_z + 0.05);
+  }
+  Ort::Session* active_sess = (use_stepup_session_ && stepup_session_) ? stepup_session_.get() : jump_session_.get();
+  if (!active_sess) {
     q_target_jnt_ = default_jnt_pos_;
     return;
   }
@@ -459,9 +474,11 @@ void PolicyRunner::compute_control_step(
   auto obs = build_jump_obs(model, data, use_raycast_fallback);
   std::array<int64_t, 2> shape{1, static_cast<int64_t>(obs.size())};
   Ort::Value in_tensor = Ort::Value::CreateTensor<float>(mem_info, obs.data(), obs.size(), shape.data(), 2);
-  const char* in_names[] = {jump_in_name_.c_str()};
-  const char* out_names[] = {jump_out_name_.c_str()};
-  auto outputs = jump_session_->Run(Ort::RunOptions{nullptr}, in_names, &in_tensor, 1, out_names, 1);
+  const std::string& in_name = (use_stepup_session_ && stepup_session_) ? stepup_in_name_ : jump_in_name_;
+  const std::string& out_name = (use_stepup_session_ && stepup_session_) ? stepup_out_name_ : jump_out_name_;
+  const char* in_names[] = {in_name.c_str()};
+  const char* out_names[] = {out_name.c_str()};
+  auto outputs = active_sess->Run(Ort::RunOptions{nullptr}, in_names, &in_tensor, 1, out_names, 1);
   const float* act = outputs[0].GetTensorData<float>();
   for (int i = 0; i < 12; ++i) {
     const double a = std::clamp(static_cast<double>(act[i]), -kJumpClip, kJumpClip);

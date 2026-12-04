@@ -142,8 +142,9 @@ def align_map_z_datum(
     grid_map: GridMap,
     takeoff_xy: tuple[float, float],
     jump_yaw: float = 0.0,
+    expected_takeoff_z: float = 0.0,
 ) -> GridMap:
-    """Shift frozen GridMap elevation so Dog's take-off stance sits at z = 0.0 (cancels Bird VIO z-drift)."""
+    """Shift frozen GridMap elevation so Dog's take-off stance sits at expected_takeoff_z (cancels Bird VIO z-drift)."""
     if "elevation" not in grid_map.layers:
         return grid_map
     elev_idx = grid_map.layers.index("elevation")
@@ -187,7 +188,7 @@ def align_map_z_datum(
     if len(samples) < 4:
         return grid_map
 
-    z_offset = statistics.median(samples)
+    z_offset = statistics.median(samples) - expected_takeoff_z
     if not math.isfinite(z_offset) or abs(z_offset) < 0.04:
         return grid_map
 
@@ -360,7 +361,8 @@ class DogCommander(Node):
         fb.phase = Jump.Feedback.PHASE_FREEZING_MAP
         fb.distance_to_takeoff_m = 0.0
         goal_handle.publish_feedback(fb)
-        frozen = align_map_z_datum(self._fused_map, (p_to.x, p_to.y), gyaw)
+        gz = goal.takeoff_pose.pose.position.z
+        frozen = align_map_z_datum(self._fused_map, (p_to.x, p_to.y), gyaw, expected_takeoff_z=gz)
         self._jump_map_pub.publish(frozen)
         time.sleep(0.05)
         self._jump_cmd_pub.publish(goal.landing_target)

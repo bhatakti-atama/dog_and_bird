@@ -47,6 +47,41 @@ def scene_with_landing(seed: int, difficulty: float) -> str:
     return spec.to_xml()
 
 
+def scene_with_step_up_ledge(
+    seed: int = 0,
+    rise: float = 0.20,
+    roughness: float = 0.02,
+    takeoff_roughness: float = 0.015,
+) -> str:
+    """MJCF XML of the Go2 above a rough StepUpLedgeTerrainCfg elevated landing."""
+    from mjlab.entity.entity import Entity
+    from src.assets.robots.unitree_go2.go2_constants import get_go2_robot_cfg
+    from dogbird_training.terrains import StepUpLedgeTerrainCfg
+
+    spec = Entity(get_go2_robot_cfg()).spec
+    spec.meshdir = os.path.join(spec.modelfiledir, spec.meshdir)
+
+    terrain_cfg = StepUpLedgeTerrainCfg(
+        rise_range=(rise, rise),
+        gap_width_range=(0.0, 0.0),
+        roughness_range=(roughness, roughness),
+        takeoff_roughness_range=(takeoff_roughness, takeoff_roughness),
+        rubble_patch_size=(1.8, 1.8),
+        takeoff_rubble_patch_size=(1.8, 1.8),
+    )
+    spec.worldbody.add_body(name="terrain")
+    terrain_cfg.function(0.0, spec, np.random.default_rng(seed))
+
+    size_x, size_y = terrain_cfg.size
+    x_land = terrain_cfg.takeoff_length
+    key = spec.keys[0]
+    qpos = np.array(key.qpos, dtype=float)
+    stand_z = qpos[2]
+    qpos[:3] = [x_land + 0.60, size_y / 2, rise + stand_z + DROP_HEIGHT]
+    key.qpos = qpos
+    return spec.to_xml()
+
+
 def _model_and_initial_data(model_xml_string: str) -> tuple[mujoco.MjModel, mujoco.MjData]:
     from dogbird_training.tasks.gap_smoke import gap_smoke_env_cfg
 

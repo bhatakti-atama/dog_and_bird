@@ -234,11 +234,15 @@ def _render_map_frame(
 
 
 def main() -> int:
+    global TARGET_XY
     ap = argparse.ArgumentParser(description="Render 8 separate 1280x720@30fps labeled showcase reels.")
     ap.add_argument("--scene", type=Path, required=True)
     ap.add_argument("--data-dir", type=Path, required=True)
     ap.add_argument("--fps", type=int, default=30)
+    ap.add_argument("--target-x", type=float, default=TARGET_XY[0])
+    ap.add_argument("--target-y", type=float, default=TARGET_XY[1])
     args = ap.parse_args()
+    TARGET_XY = (float(args.target_x), float(args.target_y))
 
     traj = np.load(args.data_dir / "trajectory.npz")
     meta = json.loads((args.data_dir / "trajectory_meta.json").read_text())

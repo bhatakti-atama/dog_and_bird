@@ -206,9 +206,13 @@ class JumpCommand(CommandTerm):
         t = self.episode_time
         base = data.root_link_pos_w
         feet_x = data.site_pos_w[:, self.foot_site_ids, 0]
+        feet_z = data.site_pos_w[:, self.foot_site_ids, 2]
         contact = self._env.scene[self.cfg.feet_contact_sensor].data.found
         feet_down = (contact.reshape(self.num_envs, -1) > 0).all(dim=-1)
-        past_edge = (feet_x > self.far_edge_w[:, None, 0]).all(dim=-1)
+        is_step_up = self.far_edge_w[:, 2] > 0.05
+        past_edge = (feet_x > self.far_edge_w[:, None, 0]).all(dim=-1) & (
+            (~is_step_up) | (feet_z > self.far_edge_w[:, None, 2] - 0.08).all(dim=-1)
+        )
         upright = -data.projected_gravity_b[:, 2]
 
         go = self.go > 0
@@ -241,7 +245,10 @@ class JumpCommand(CommandTerm):
         over_landing = (
             torch.ones(self.num_envs, dtype=torch.bool, device=self.device)
             if self.cfg.target_mode != "far_edge"
-            else (base[:, 0] > self.far_edge_w[:, 0])
+            else (
+                (base[:, 0] > self.far_edge_w[:, 0])
+                & ((~is_step_up) | (base[:, 2] > self.far_edge_w[:, 2] + 0.10))
+            )
         )
         hard_fail = ~is_upright | ~over_landing
         self.failed |= open_ & hard_fail
@@ -278,6 +285,7 @@ def _compute_synthesized_map(
     sensor_name: str,
     command_name: str,
     calibration_path: str | None = None,
+    ray_z_offset: float = 0.0,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Compute (hgrid, unc) once per env step so both obs terms share the same noise/holes."""
     cache = getattr(env, "_dogbird_map_synth_cache", None)
@@ -294,11 +302,18 @@ def _compute_synthesized_map(
 
     sensor = env.scene[sensor_name]
     term: JumpCommand = env.command_manager.get_term(command_name)
-    distances = sensor.data.distances
+    raw_dist = sensor.data.distances
+    # When scan_center is mounted ray_z_offset above base_link (e.g. 1.0 m to stay above step-up
+    # ledges), subtract ray_z_offset from valid hits so hgrid == (base_z - elev) / 5.0 identically.
+    if ray_z_offset > 0.0:
+        distances = torch.where(raw_dist >= 0.0, (raw_dist - ray_z_offset).clamp(min=0.0), raw_dist)
+        max_dist = float(sensor.cfg.max_distance) - ray_z_offset
+    else:
+        distances = raw_dist
+        max_dist = float(sensor.cfg.max_distance)
     ray_x = sensor.data.hit_pos_w[..., 0]
     near_edge_x = env.scene.env_origins[:, 0] + term.cfg.spawn_before_edge
     far_edge_x = term.far_edge_w[:, 0]
-    max_dist = float(sensor.cfg.max_distance)
 
     hgrid, unc = apply_fused_map_synthesis(
         distances=distances,
@@ -313,14 +328,29 @@ def _compute_synthesized_map(
     return hgrid, unc
 
 
+def clean_offset_height_scan(
+    env: ManagerBasedRlEnv,
+    sensor_name: str,
+    ray_z_offset: float = 1.0,
+) -> torch.Tensor:
+    """Privileged clean height scan normalized identically to envs_mdp.height_scan with ray_z_offset subtracted."""
+    sensor = env.scene[sensor_name]
+    raw_dist = sensor.data.distances
+    max_dist = float(sensor.cfg.max_distance) - ray_z_offset
+    valid = (raw_dist >= 0.0) & (raw_dist < float(sensor.cfg.max_distance) - 1e-4)
+    norm = ((raw_dist - ray_z_offset) / max_dist).clamp(0.0, 1.0)
+    return torch.where(valid, norm, torch.ones_like(norm))
+
+
 def synthesized_height_grid(
     env: ManagerBasedRlEnv,
     sensor_name: str,
     command_name: str = "jump",
     calibration_path: str | None = None,
+    ray_z_offset: float = 0.0,
 ) -> torch.Tensor:
-    """Plan 5 actor height grid with calibrated Dog/Bird noise, cliff smearing, and holes."""
-    return _compute_synthesized_map(env, sensor_name, command_name, calibration_path)[0]
+    """Plan 5/8 actor height grid with calibrated Dog/Bird noise, cliff smearing, and holes."""
+    return _compute_synthesized_map(env, sensor_name, command_name, calibration_path, ray_z_offset=ray_z_offset)[0]
 
 
 def synthesized_height_uncertainty(
@@ -328,9 +358,10 @@ def synthesized_height_uncertainty(
     sensor_name: str,
     command_name: str = "jump",
     calibration_path: str | None = None,
+    ray_z_offset: float = 0.0,
 ) -> torch.Tensor:
-    """Plan 5 actor height uncertainty matching PolicyRunner: clamp(sigma, 0, 1) / 1.0 unknown."""
-    return _compute_synthesized_map(env, sensor_name, command_name, calibration_path)[1]
+    """Plan 5/8 actor height uncertainty matching PolicyRunner: clamp(sigma, 0, 1) / 1.0 unknown."""
+    return _compute_synthesized_map(env, sensor_name, command_name, calibration_path, ray_z_offset=ray_z_offset)[1]
 
 
 def gap_geometry(env: ManagerBasedRlEnv, command_name: str) -> torch.Tensor:

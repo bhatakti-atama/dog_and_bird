@@ -140,3 +140,54 @@ def test_random_drop_ceiling_grows_with_difficulty():
     hard = [-build(cfg, 1.0, seed=s)[0].flat_patches["far_edge"][0, 2] for s in range(30)]
     assert min(easy) >= 0.05 and max(easy) <= 0.10
     assert max(hard) > 0.30 and max(hard) <= 0.40
+
+
+# --- Plan 8: Step-up ledges & rough take-off platforms ---
+
+def test_step_up_ledge_geometry_and_seam_overlap():
+    from dogbird_training.terrains import StepUpLedgeTerrainCfg
+
+    cfg = StepUpLedgeTerrainCfg(
+        rise_range=(0.20, 0.25),
+        gap_width_range=(0.0, 0.10),
+        roughness_range=(0.02, 0.02),
+        takeoff_roughness_range=(0.015, 0.015),
+        rubble_patch_size=(1.8, 1.8),
+        takeoff_rubble_patch_size=(1.8, 1.8),
+    )
+    out, m = build(cfg, 0.0, seed=7)
+    edge = out.flat_patches["far_edge"][0]
+    assert edge[0] == pytest.approx(cfg.takeoff_length)
+    assert edge[1] == pytest.approx(cfg.size[1] / 2)
+    assert edge[2] == pytest.approx(0.20)
+    assert "far_edge" in (cfg.flat_patch_sampling or {})
+    # Rough takeoff stays within +/- 0.015 m around z=0 and has no seam holes.
+    for x in np.linspace(cfg.takeoff_length - 1.2, cfg.takeoff_length - 0.05, 10):
+        z = height_at(m, x, cfg.size[1] / 2)
+        assert -0.015 - 1e-6 <= z <= 0.015 + 1e-6
+    # Rough upper ledge stays within 0.20 +/- 0.02 m and has no seam holes (including cell boundaries).
+    for x in (cfg.takeoff_length + 0.20, cfg.takeoff_length + 0.40, cfg.takeoff_length + 0.65):
+        z = height_at(m, x, cfg.size[1] / 2)
+        assert 0.20 - 0.02 - 1e-6 <= z <= 0.20 + 0.02 + 1e-6
+    # Budget stays well below MAX_GEOMS_PER_PATCH.
+    assert len(out.geometries) <= 220
+
+
+def test_gap_drop_rough_takeoff_patch():
+    cfg = GapDropTerrainCfg(
+        gap_width_range=(0.45, 0.45),
+        drop_range=(0.25, 0.25),
+        roughness_range=(0.02, 0.02),
+        takeoff_roughness_range=(0.015, 0.015),
+        rubble_patch_size=(1.8, 1.8),
+        takeoff_rubble_patch_size=(1.8, 1.8),
+    )
+    out, m = build(cfg, 0.0, seed=5)
+    zs = [
+        height_at(m, x, y)
+        for x in np.arange(cfg.takeoff_length - 1.5, cfg.takeoff_length - 0.05, 0.20)
+        for y in np.arange(cfg.size[1] / 2 - 0.7, cfg.size[1] / 2 + 0.7, 0.20)
+    ]
+    assert all(-0.015 - 1e-6 <= z <= 0.015 + 1e-6 for z in zs)
+    assert max(zs) - min(zs) > 0.005  # genuinely rough, not flat
+    assert len(out.geometries) <= 220

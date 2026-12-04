@@ -138,3 +138,17 @@ def test_rough_landing_live_jump_cpu_matches_warp(tmp_path):
         assert max_pos_err < 0.02, f"Rough-landing CPU vs Warp diverged by {max_pos_err * 100:.2f} cm (> 2 cm stop point)"
     finally:
         env.close()
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("seed,rise", [(0, 0.20), (1, 0.25)])
+def test_step_up_and_rough_takeoff_parity(seed, rise):
+    """Plan 8 Task 1 stop point: dropping Go2 onto a rough step-up ledge agrees < 2 cm CPU vs Warp."""
+    from dogbird_training.physics_parity import scene_with_step_up_ledge
+
+    xml = scene_with_step_up_ledge(seed=seed, rise=rise, roughness=0.02, takeoff_roughness=0.015)
+    cpu = drop_settle(xml, "cpu", steps=1000)
+    warp = drop_settle(xml, "warp", steps=1000)
+    err = float(np.linalg.norm(cpu - warp))
+    assert err < 0.02, f"Step-up CPU vs Warp diverged by {err * 100:.2f} cm (> 2 cm stop point)"
+    assert cpu[2] > rise + 0.10  # settled on top of the elevated ledge

@@ -185,8 +185,10 @@ class MissionStateMachine:
 
         if self.state == MissionState.FOLLOW_ROUTE:
             assert self.active_route is not None
-            tx, ty, _, _ = self.mission.target_xyz_yaw
-            if math.hypot(dx - tx, dy - ty) <= self.target_tolerance_m:
+            tx, ty, tz, _ = self.mission.target_xyz_yaw
+            # Ground elevation under Dog is approx dz - 0.30 m; require 3D arrival when target sits on an elevated ledge.
+            dog_ground_z = dz - 0.30
+            if math.hypot(dx - tx, dy - ty) <= self.target_tolerance_m and (dog_ground_z >= tz - 0.14):
                 self.state = MissionState.MISSION_COMPLETE
                 return MissionStepOutput(state=self.state, dog_cmd_vel=(0.0, 0.0, 0.0), bird_mode="BUDDY")
 

@@ -1,0 +1,33 @@
+# Stage 6 mission configuration (authored at spawn — ZERO terrain, gap, or ledge geometry).
+# Only the GPS target coordinate (on the elevated finale terrace), survey altitude, and candidate routes are known.
+
+mission_id: stage6_rough_stepup
+frame_id: map
+survey_altitude_m: 4.8
+
+target:
+  x: 8.95
+  y: 0.0
+  z: -0.05
+  yaw: 0.0
+
+routes:
+  - id: route_A
+    # Shorter direct route across north canyon lane (ranked #1 on coarse map; Gap A refused on fine map).
+    waypoints:
+      - [1.5, 0.0]
+      - [2.5, 0.0]
+      - [6.5, 0.0]
+      - [7.2, 0.0]
+      - [8.95, 0.0]
+
+  - id: route_B
+    # Longer detour route via south canyon lane -> rough lower terrace -> elevated GPS target finale ledge.
+    waypoints:
+      - [1.5, 0.0]
+      - [2.5, 0.0]
+      - [2.5, -3.0]
+      - [6.5, -3.0]
+      - [7.2, -3.0]
+      - [7.2, 0.0]
+      - [8.95, 0.0]

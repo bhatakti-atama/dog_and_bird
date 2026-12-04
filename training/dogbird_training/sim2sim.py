@@ -313,7 +313,9 @@ class CpuJumpRunner:
                 ok, elev, var = lookup_frozen_map_grid(self._frozen_map, wx, wy)
                 if ok:
                     dist = sz - elev
-                    if dist < 0.0 or dist > self.max_distance:
+                    if dist < 0.0:
+                        out[i] = 0.0
+                    elif dist > self.max_distance:
                         out[i] = 1.0
                     else:
                         out[i] = float(dist / self.max_distance)

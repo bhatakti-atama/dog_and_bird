@@ -92,6 +92,7 @@ What is built and verified so far:
 
 ## Documentation
 
+- **[Project, Learning & ROS 2 Architecture Guide](docs/architecture-and-learning-guide.md):** end-to-end walkthrough of how the project works, how the RL policies were trained, and the live ROS 2 Jazzy node/topic architecture.
 - **[Delivery stages](docs/specs/2026-11-27-bird-guided-blind-jump/14-delivery-stages.md):** the build order, oracle stand-ins, and risk reduction.
 - **[Design](docs/specs/2026-11-27-bird-guided-blind-jump/README.md):** the full approved design, split into topic files. It covers the decisions and the alternatives rejected, the sensors checked against the real robots, related work, and hardware.
 - **[Plan 1](docs/plans/2026-11-27-plan-1-training-foundations.md)** & **[Plan 1 lessons](docs/lessons/2026-11-27-plan-1-training-foundations.md)**

@@ -146,20 +146,22 @@ def add_canyon_visual_assets(
     if add_decorative_rim:
         rng = np.random.default_rng(seed + 99)
         decor = scene.worldbody.add_body(name="canyon_scenery")
-        # Outer canyon mesas & boulders (strictly non-colliding group 2, well outside mission corridor).
+        # Distant canyon rim mesas (strictly non-colliding group 2, set well outside all showcase camera eyes).
+        # CAM 03 eye is at ~(11.2, +5.2, +5.2) looking toward (-X, -Y); CAM 02 eye is at (4.45, -6.1, 0.3).
+        # Keeping near-side rims behind the camera eyes and placing tall scenic mesas on the far (-X, -Y) horizon
+        # frames the canyon dramatically with zero foreground occlusion in any camera.
         rim_specs = [
-            # North canyon cliff wall (y > 3.2)
-            ("rim_n1", [1.8, 3.8, 0.55], [2.4, 1.1, 1.8], mat_names["canyon_terracotta"]),
-            ("rim_n2", [6.2, 4.1, 0.90], [2.2, 1.3, 2.2], mat_names["canyon_sandstone"]),
-            ("rim_n3", [10.4, 3.6, 0.70], [2.0, 1.2, 2.0], mat_names["canyon_terracotta"]),
-            # South canyon cliff wall (y < -5.8)
-            ("rim_s1", [2.0, -6.2, 0.50], [2.6, 1.2, 1.8], mat_names["canyon_sandstone"]),
-            ("rim_s2", [6.8, -6.4, 0.85], [2.4, 1.3, 2.1], mat_names["canyon_terracotta"]),
-            ("rim_s3", [10.8, -5.9, 0.65], [2.1, 1.2, 1.9], mat_names["canyon_sandstone"]),
-            # Far east backdrop mesa (x > 12.2)
-            ("rim_e1", [12.8, -1.2, 1.10], [1.4, 4.8, 2.5], mat_names["canyon_terracotta"]),
-            # Far west backdrop mesa (x < -2.4)
-            ("rim_w1", [-2.6, -1.2, 0.45], [1.2, 4.6, 1.8], mat_names["canyon_sandstone"]),
+            # Far south canyon cliff wall (behind CAM 02 eye at y=-6.1, scenic backdrop for CAM 03)
+            ("rim_s1", [1.0, -10.2, 0.70], [3.2, 1.8, 2.2], mat_names["canyon_sandstone"]),
+            ("rim_s2", [6.8, -10.8, 1.15], [3.4, 2.0, 2.7], mat_names["canyon_terracotta"]),
+            ("rim_s3", [12.4, -10.0, 0.85], [3.0, 1.8, 2.4], mat_names["canyon_sandstone"]),
+            # Far west backdrop mesas (scenic horizon for CAM 03 & chase cam)
+            ("rim_w1", [-6.8, -3.5, 0.85], [1.8, 4.5, 2.4], mat_names["canyon_sandstone"]),
+            ("rim_w2", [-6.2, 2.8, 1.10], [1.8, 3.8, 2.6], mat_names["canyon_terracotta"]),
+            # Far north & east outer mesas (well behind CAM 03 eye at (11.2, +5.2))
+            ("rim_n1", [2.0, 9.8, 0.45], [3.2, 1.6, 1.6], mat_names["canyon_terracotta"]),
+            ("rim_n2", [8.4, 10.2, 0.55], [3.4, 1.6, 1.7], mat_names["canyon_sandstone"]),
+            ("rim_e1", [16.2, -1.5, 0.65], [1.8, 6.0, 1.9], mat_names["canyon_terracotta"]),
         ]
         for name, pos, size, mat in rim_specs:
             decor.add_geom(

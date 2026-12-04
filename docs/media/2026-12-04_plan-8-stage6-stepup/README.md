@@ -3,7 +3,7 @@
 - **Date:** 2026-12-04
 - **Branch:** `plan-8/step-up-rough-canyon`
 - **Source Commit:** `874c784`
-- **Preview GIF:** [`stage6_stepup_real.gif`](stage6_stepup_real.gif) (`599,843 bytes` / `585.8 KiB`, `< 1 MB`, `640×360 @ 8 fps`, 8× timelapse of exact-physics `03_tilt_canyon_overview.mp4`)
+- **Preview GIF:** [`stage6_stepup_real.gif`](stage6_stepup_real.gif) (`612,663 bytes` / `598.3 KiB`, `< 1 MB`, `640×360 @ 8 fps`, 8× timelapse of exact-physics `03_tilt_canyon_overview.mp4`)
 - **8-Camera Synchronized HD Reels (`1280×720 @ 30 fps`, outside git):** `$DOGBIRD_DATA/videos/stage6_reels/` (`01_global_top_view.mp4` through `08_fused_map_2d.mp4`, 3,248 frames each from 5,416 exact 50 Hz MuJoCo physics samples)
 - **Verdict:** **PASS**
 

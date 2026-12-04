@@ -35,7 +35,7 @@ def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
-FONT_TITLE = _load_font(22)
+FONT_TITLE = _load_font(20)
 FONT_HUD = _load_font(16)
 FONT_SMALL = _load_font(14)
 
@@ -114,9 +114,9 @@ def _stamp_overlay(
 
     # Top bar (translucent dark pill)
     draw.rectangle([0, 0, WIDTH, 56], fill=(12, 16, 24, 195))
-    draw.text((18, 14), cam_label, font=FONT_TITLE, fill=(255, 225, 100, 255))
+    draw.text((18, 16), cam_label, font=FONT_TITLE, fill=(255, 225, 100, 255))
     hud_right = f"mode:=real (0 GT subs)  |  t = {t_rel:5.2f}s  |  {state}  |  {decision}"
-    draw.text((430, 18), hud_right, font=FONT_HUD, fill=(235, 242, 250, 255))
+    draw.text((495, 18), hud_right, font=FONT_HUD, fill=(235, 242, 250, 255))
 
     # Bottom subtle safety/telemetry strip
     draw.rectangle([0, HEIGHT - 34, WIDTH, HEIGHT], fill=(12, 16, 24, 180))

@@ -295,6 +295,7 @@ Tested `parkour_mjlab` PIE first against the Plan 3 Task 1 gate (walk 1.5 m to a
 
 ## Open items for later plans
 
+- **Cloud GPU training (RunPod RTX 5090, added 2026-12-05):** Automated full-lifecycle launcher in [`scripts/runpod_launch.py`](../scripts/runpod_launch.py), pod worker [`scripts/runpod_worker.sh`](../scripts/runpod_worker.sh), and sequential queue runner [`scripts/runpod_queue.py`](../scripts/runpod_queue.py) (setup guide: [`docs/runpod-training.md`](../docs/runpod-training.md)). Live smoke benchmark on `DogBird-GO2-StandJump-Rough` (`4,096` envs, `1× RTX 5090 32 GB`): **`154,768 steps/s` (`0.64 s/iter`, 100 iterations in 65 s)** — 3.38× local RTX 3080 (`45.8k steps/s` at `2,048` envs).
 - **Resolved in Plan 8 (Stage 6 — Step-up ledge finale, all-rough terrain & canyon visuals):**
   - Baseline gate (`docs/experiments/2026-12-04-plan-8-step-up-baseline-gate.md`): `rough_v4` scored `0/160` on step-ups, PIE scored `100%/90%` at `0.15 m` and `30%/50%` at `0.20 m`, and `walk_rough_v2` passed `10/10` on `±0.02 m` all-rough plateaus (`0.082 m` err).
   - Unified-MLP negative result: both `unified_z0_v2` (from scratch, 6,500 iters) and `unified_v3` (warm-started from `rough_v4`, 2,800 iters) regressed drop-down success from `90–100%` to `34–75%` due to opposing motor synergies (pitch-forward drop-down vs pitch-back vertical step-up).

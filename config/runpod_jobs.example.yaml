@@ -1,0 +1,41 @@
+# Example sequential multi-job RunPod queue for Dog & Bird (RTX 5090 32 GB)
+#
+# Run with:
+#   python3 scripts/runpod_launch.py run --queue config/runpod_jobs.example.yaml
+#
+# Dry-run first (prints every command, provisions nothing):
+#   python3 scripts/runpod_launch.py run --queue config/runpod_jobs.example.yaml --dry-run
+#
+# Fields per job:
+#   task             (required) Registered mjlab task ID
+#   iterations       (required) Total training iterations
+#   run_name         (required) Unique folder name under $DOGBIRD_DATA/logs/rsl_rl/<exp>/
+#   num_envs         (optional, default 4096) Parallel MuJoCo Warp environments
+#   seed             (optional, default 42)
+#   init_checkpoint  (optional) Path on pod to warm-start from
+#   from_job         (optional) Warm-start automatically from an earlier job's newest checkpoint
+#   keep_normalizer  (optional, default false) Keep obs_normalizer stats on same-stage fine-tuning
+#   min_std          (optional, default 0.35) Minimum action std clamp on warm-start
+#   init_lr          (optional, default 1.0e-3) Initial learning rate on warm-start
+#   max_crashes      (optional, default 5) Consecutive Warp crashes allowed before aborting
+#   post_cmd         (optional) Shell command run inside training/ after success
+#                               (receives $JOB_CHECKPOINT, $JOB_ONNX, $JOB_RUN_DIR)
+
+jobs:
+  - task: DogBird-GO2-StandJump-Rough
+    iterations: 2500
+    num_envs: 4096
+    run_name: rough_5090_stage1
+    seed: 42
+
+  - task: DogBird-GO2-StandJump-Rough
+    iterations: 1500
+    num_envs: 4096
+    run_name: rough_5090_stage2_finetune
+    seed: 43
+    from_job: rough_5090_stage1
+    keep_normalizer: true
+    min_std: 0.25
+    init_lr: 3.0e-4
+    post_cmd: >
+      echo "Finished fine-tune: ONNX=$JOB_ONNX CKPT=$JOB_CHECKPOINT"

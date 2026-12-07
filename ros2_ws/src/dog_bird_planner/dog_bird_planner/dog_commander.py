@@ -386,6 +386,30 @@ class DogCommander(Node):
         max_vx_back = -0.55 if is_runup else -0.40
         max_vx_fwd = 0.55 if is_runup else 0.45
 
+        # Phase 0.5 (run-up only): Briefly approach within ~0.65 m of the near cliff edge so Dog's
+        # L1 LiDAR locks the near edge into /fused_map with low variance before backing up 2.2 m.
+        if is_runup:
+            lock_u = max(1.0, min(1.55, math.hypot(tx - gx, ty - gy) - 1.95))
+            lock_x = gx + math.cos(gyaw) * lock_u
+            lock_y = gy + math.sin(gyaw) * lock_u
+            t_lock = self._sim_now()
+            while rclpy.ok() and self._sim_now() - t_lock < 8.0:
+                p = self._odom.pose.pose.position
+                yaw = yaw_from_quat(self._odom.pose.pose.orientation)
+                vx, vy, wz, ldist, lyaw = compute_walk_twist(p.x, p.y, yaw, lock_x, lock_y, gyaw)
+                if ldist <= 0.15 and abs(lyaw) <= 0.12:
+                    break
+                tw = Twist()
+                tw.linear.x = max(-0.40, min(0.50, vx))
+                tw.linear.y = max(-0.3, min(0.3, vy))
+                tw.angular.z = max(-0.6, min(0.6, wz))
+                self._cmd_vel_pub.publish(tw)
+                time.sleep(0.02)
+            t_scan = self._sim_now()
+            while rclpy.ok() and self._sim_now() - t_scan < 1.2:
+                self._publish_zero_vel()
+                time.sleep(0.05)
+
         t0 = self._sim_now()
         arrived = False
         dist = float("inf")
@@ -427,8 +451,15 @@ class DogCommander(Node):
             self._set_bird_mode("SCOUT_LANDING")
             elapsed = self._sim_now() - t_accum
             if self._fused_map is not None:
+                runup_backfill_u = max(1.30, min(2.05, math.hypot(tx - gx, ty - gy) - 1.40))
                 check_map = (
-                    backfill_from_coarse_map(self._fused_map, self._coarse_map, takeoff_xy=(gx, gy), jump_yaw=gyaw)
+                    backfill_from_coarse_map(
+                        self._fused_map,
+                        self._coarse_map,
+                        takeoff_xy=(gx, gy),
+                        jump_yaw=gyaw,
+                        max_forward_u=runup_backfill_u,
+                    )
                     if is_runup
                     else self._fused_map
                 )
@@ -460,7 +491,6 @@ class DogCommander(Node):
             time.sleep(0.02)
 
         # Phase 2: Freeze /fused_map (backfilled on runway from real /bird/coarse_map) -> /dog/jump_map & /dog/jump_cmd.
-        is_runup = math.hypot(tx - gx, ty - gy) >= 1.80
         p_to = self._odom.pose.pose.position
         self.get_logger().info(
             f"Freezing map and triggering {'run-up' if is_runup else 'standing'} jump from "
@@ -470,8 +500,15 @@ class DogCommander(Node):
         fb.distance_to_takeoff_m = 0.0
         goal_handle.publish_feedback(fb)
         gz = goal.takeoff_pose.pose.position.z
+        runup_backfill_u = max(1.30, min(2.05, math.hypot(tx - p_to.x, ty - p_to.y) - 1.40))
         base_map = (
-            backfill_from_coarse_map(self._fused_map, self._coarse_map, takeoff_xy=(p_to.x, p_to.y), jump_yaw=gyaw)
+            backfill_from_coarse_map(
+                self._fused_map,
+                self._coarse_map,
+                takeoff_xy=(p_to.x, p_to.y),
+                jump_yaw=gyaw,
+                max_forward_u=runup_backfill_u,
+            )
             if is_runup
             else self._fused_map
         )

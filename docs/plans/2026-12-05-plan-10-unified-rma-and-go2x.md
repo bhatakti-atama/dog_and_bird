@@ -1,9 +1,9 @@
-# Plan 10: Stage 8 — Unified CNN+GRU Parkour Policy (DAgger + Asymmetric RMA), Energy-Aware Routing & Go2 X Reliability
+# Plan 10b: Stage 8b — Unified CNN+GRU Parkour Policy (DAgger + Asymmetric RMA), Energy-Aware Routing & Go2 X Reliability
 
-> **Status:** Draft (follows Plan 9).
+> **Status:** Draft (follows Plan 10a Live `mode:=real` Run-Up Parkour Showcase).
 
 **Goal:** Eliminate multi-policy fragmentation and close the Go2 X LiDAR-only reliability gap (`60%` → **`≥ 85%`**):
-1. **Asymmetric Teacher → Student (RMA) + Multi-Teacher DAgger:** Distill the specialist policies (`walk_rough_v2`, `run_v1`, `rough_v4`, `stepup_v2`, `runup_v1`) into a **single unified 2D Height-Map CNN + GRU ONNX policy** (`unified_parkour_v1`, `< 4 MB`) trained at `4,096–8,192` envs on RTX 5090 with **0% drop-down regression** vs `rough_v4` and **`≥ 95%` continuous 4-foot settle/hold**.
+1. **Asymmetric Teacher → Student (RMA) + Multi-Teacher DAgger:** Distill the specialist policies (`walk_rough_v2`, `run_v5`, `rough_v4`, `stepup_v2`, `runup_v3`) into a **single unified 2D Height-Map CNN + GRU ONNX policy** (`unified_parkour_v1`, `< 4 MB`) trained at `4,096–8,192` envs on RTX 5090 with **0% drop-down regression** vs `rough_v4`, **`≥ 95%` continuous 4-foot settle/hold**, **`±10 cm` edge-shift DR**, and **`30 cm` narrow-beam traversal**.
 2. **Payload & Energy-Aware Mission Planning:** Condition the unified policy on `0–4 kg` payload mass and expose predicted mechanical energy (`J`) per jump/segment to `route_planner.py` so Bird chooses the **lowest-energy feasible route** rather than shortest distance alone.
 3. **Go2 X LiDAR-Only Hardening:** Bake Go2 X LiDAR-only calibrated noise profiles into student training and tune L1 LiDAR scan accumulation + EKF covariance during high-pitch jumps to push Go2 X live `mode:=real` E2E from `60%` → **`≥ 85%`**.
 
@@ -20,7 +20,7 @@
 - [Plan 7b evidence](../experiments/2026-12-03-stage5-evidence-report.md) — Go2 X baseline (`60%` E2E)
 - [Plan 8 lessons](../lessons/2026-12-04-plan-8-step-up-rough-canyon.md) — Why small MLP unification failed
 
-**Plan series position:** Stage 8 / Plan 10 (follows Plan 9; followed by Plan 11 Continuous Biomes & Blender, Plan 12 Active Bird + Sim-to-Real + Cloud Teardown).
+**Plan series position:** Stage 8b / Plan 10b (follows Plan 10a Live Run-Up Showcase; followed by Plan 11 Continuous Biomes & Blender, Plan 12 Active Bird + Sim-to-Real + Cloud Teardown).
 
 **Demo at the end of this plan:** Live ROS 2 Jazzy `mode:=real` evaluation (`N = 20` Go2 EDU + `N = 20` Go2 X LiDAR-only, `0` `/ground_truth/*` subs): a **single unified CNN+GRU ONNX policy** (plus `recover_v1` safety net) completes the full multi-gap + hurdle + step-up canyon at **`≥ 85%` pass rate on both Go2 EDU and Go2 X**, with `0%` drop-down regression, `≥ 95%` 4-foot hold, and a live energy-aware route-selection demo under a `3 kg` payload.
 

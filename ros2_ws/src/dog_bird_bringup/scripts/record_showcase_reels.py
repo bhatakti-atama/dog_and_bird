@@ -170,6 +170,7 @@ def main() -> int:
     ap.add_argument("--target-x", type=float, default=TARGET_XY[0])
     ap.add_argument("--target-y", type=float, default=TARGET_XY[1])
     ap.add_argument("--jump-policy", type=str, default="")
+    ap.add_argument("--launch-arg", action="append", default=[], help="Extra key:=val launch arg (repeatable).")
     args = ap.parse_args()
     target_xy = (float(args.target_x), float(args.target_y))
 
@@ -197,6 +198,8 @@ def main() -> int:
         ]
         if args.jump_policy:
             launch_cmd.append(f"jump_policy:={args.jump_policy}")
+        for extra_arg in args.launch_arg:
+            launch_cmd.append(extra_arg)
         launch_log_fp = (args.out_dir / "ros_launch.log").open("w", encoding="utf-8")
         proc = subprocess.Popen(
             launch_cmd,
@@ -242,6 +245,7 @@ def main() -> int:
             node.destroy_node()
             if rclpy.ok():
                 rclpy.shutdown()
+            launch_log_fp.close()
 
         eval_data = json.loads(summary_path.read_text()) if summary_path.is_file() else {}
         fxyz = eval_data.get("final_dog_xyz", [0.0, 0.0, 0.0])

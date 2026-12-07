@@ -59,8 +59,8 @@ def test_mission_happy_path_survey_refuse_detour_jump_target():
     assert out.state == MissionState.SCOUT_GAP
     assert out.anchor_center is not None
 
-    # Scout Gap A (0.80 m wide) -> DECISION_REFUSE -> RANK_ROUTES
-    fine_a = _make_gap_grid_map(gap_width=0.80, drop=0.25, roughness=0.02, near_edge_x=4.0, center_y=0.0)
+    # Scout Gap A (1.30 m wide > 1.00 m run-up max) -> DECISION_REFUSE -> RANK_ROUTES
+    fine_a = _make_gap_grid_map(gap_width=1.30, drop=0.25, roughness=0.02, near_edge_x=4.0, center_y=0.0)
     t += 2.5
     out = fsm.step(t, (3.1, 0.0, 0.32, 0.0), 0.05, (4.3, 0.0, 1.6), coarse, fine_a)
     assert out.route_decision is not None
@@ -116,19 +116,19 @@ def test_mission_all_routes_refused_ends_infeasible():
     coarse = _make_coarse_map()
     t = _run_survey(fsm, coarse)
 
-    # Refuse route_A (0.80 m): pass junction (2.5, 0.0) -> approach Gap A at (3.1, 0.0)
+    # Refuse route_A (1.30 m > 1.00 m run-up max): pass junction (2.5, 0.0) -> approach Gap A at (3.1, 0.0)
     t += 1.0
     fsm.step(t, (2.5, 0.0, 0.32, 0.0), 0.05, (2.0, -0.8, 1.8), coarse, None)
     t += 1.0
     out = fsm.step(t, (3.1, 0.0, 0.32, 0.0), 0.05, (2.6, -0.8, 1.8), coarse, None)
     assert out.state == MissionState.SCOUT_GAP
-    fine_a = _make_gap_grid_map(gap_width=0.80, drop=0.25, roughness=0.02, near_edge_x=4.0, center_y=0.0)
+    fine_a = _make_gap_grid_map(gap_width=1.30, drop=0.25, roughness=0.02, near_edge_x=4.0, center_y=0.0)
     t += 2.5
     out = fsm.step(t, (3.1, 0.0, 0.32, 0.0), 0.05, (4.3, 0.0, 1.6), coarse, fine_a)
     assert out.route_decision is not None and out.route_decision[5] == RouteDecision.DECISION_REFUSE
     assert out.jump_goal is None
 
-    # Switch to route_B, approach Gap B (also 0.80 m!) -> Refuse -> MISSION_INFEASIBLE
+    # Switch to route_B, approach Gap B (also 1.30 m!) -> Refuse -> MISSION_INFEASIBLE
     t += 0.2
     fsm.step(t, (3.1, 0.0, 0.32, 0.0), 0.05, (2.6, -0.8, 1.8), coarse, fine_a)
     t += 1.0
@@ -139,7 +139,7 @@ def test_mission_all_routes_refused_ends_infeasible():
     out = fsm.step(t, (3.1, -3.0, 0.32, 0.0), 0.05, (2.6, -3.8, 1.8), coarse, fine_a)
     assert out.state == MissionState.SCOUT_GAP
 
-    fine_b_wide = _make_gap_grid_map(gap_width=0.80, drop=0.25, roughness=0.02, near_edge_x=4.0, center_y=-3.0)
+    fine_b_wide = _make_gap_grid_map(gap_width=1.30, drop=0.25, roughness=0.02, near_edge_x=4.0, center_y=-3.0)
     t += 2.5
     out = fsm.step(t, (3.1, -3.0, 0.32, 0.0), 0.05, (4.3, -3.0, 1.6), coarse, fine_b_wide)
     assert out.route_decision is not None and out.route_decision[5] == RouteDecision.DECISION_REFUSE

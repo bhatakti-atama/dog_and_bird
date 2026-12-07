@@ -170,7 +170,9 @@ void PolicyRunner::bind(
 void PolicyRunner::load_policies(
     const std::string& walk_onnx,
     const std::string& jump_onnx,
-    const std::string& stepup_onnx) {
+    const std::string& stepup_onnx,
+    const std::string& runup_onnx,
+    const std::string& recovery_onnx) {
   Ort::SessionOptions opts;
   opts.SetIntraOpNumThreads(1);
   opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
@@ -190,6 +192,17 @@ void PolicyRunner::load_policies(
     stepup_session_ = std::make_unique<Ort::Session>(ort_env_, stepup_onnx.c_str(), opts);
     stepup_in_name_ = stepup_session_->GetInputNameAllocated(0, alloc).get();
     stepup_out_name_ = stepup_session_->GetOutputNameAllocated(0, alloc).get();
+  }
+  if (!runup_onnx.empty()) {
+    runup_session_ = std::make_unique<Ort::Session>(ort_env_, runup_onnx.c_str(), opts);
+    runup_in_name_ = runup_session_->GetInputNameAllocated(0, alloc).get();
+    runup_out_name_ = runup_session_->GetOutputNameAllocated(0, alloc).get();
+  }
+  if (!recovery_onnx.empty()) {
+    recovery_session_ = std::make_unique<Ort::Session>(ort_env_, recovery_onnx.c_str(), opts);
+    recovery_in_name_ = recovery_session_->GetInputNameAllocated(0, alloc).get();
+    recovery_out_name_ = recovery_session_->GetOutputNameAllocated(0, alloc).get();
+    fall_recovery_enabled_ = true;
   }
 }
 
@@ -214,7 +227,63 @@ void PolicyRunner::reset(const mjModel* model, mjData* data, double x, double y,
   walk_time_s_ = 0.0;
   jump_step_count_ = 0;
   had_failure_contact_ = false;
+  fall_detect_s_ = 0.0;
+  recovery_upright_s_ = 0.0;
+  recovery_count_ = 0;
   safety_telemetry_ = {};
+}
+
+bool PolicyRunner::update_fall_recovery_state(double proj_gz, double base_height_m, double dt_s) {
+  constexpr double kFallProjGzThresh = -0.40;   // tilt > ~66 deg
+  constexpr double kFallHeightThresh = 0.14;    // m above ground
+  constexpr double kFallEnterHoldS = 0.25;
+  constexpr double kRecoverProjGzThresh = -0.92;
+  constexpr double kRecoverHeightThresh = 0.28;
+  constexpr double kRecoverExitHoldS = 0.50;
+
+  if (!fall_recovery_enabled_) {
+    return false;
+  }
+  if (!std::isfinite(proj_gz) || !std::isfinite(base_height_m) || !std::isfinite(dt_s) || dt_s < 0.0) {
+    return mode_ == DogMode::FALL_RECOVERY;
+  }
+
+  if (mode_ == DogMode::FALL_RECOVERY) {
+    if (proj_gz < kRecoverProjGzThresh && base_height_m > kRecoverHeightThresh) {
+      recovery_upright_s_ += dt_s;
+      if (recovery_upright_s_ >= kRecoverExitHoldS) {
+        mode_ = DogMode::WALK;
+        last_action_.fill(0.0);
+        fall_detect_s_ = 0.0;
+        recovery_upright_s_ = 0.0;
+        return false;
+      }
+    } else {
+      recovery_upright_s_ = 0.0;
+    }
+    return true;
+  }
+
+  // Only monitor falls during WALK, IDLE, or settled JUMP_GO (not mid-flight takeoff/run-up pitch).
+  if (mode_ == DogMode::JUMP_HOLD || (mode_ == DogMode::JUMP_GO && jump_step_count_ < 180)) {
+    fall_detect_s_ = 0.0;
+    return false;
+  }
+
+  if (proj_gz > kFallProjGzThresh || base_height_m < kFallHeightThresh) {
+    fall_detect_s_ += dt_s;
+    if (fall_detect_s_ >= kFallEnterHoldS) {
+      mode_ = DogMode::FALL_RECOVERY;
+      last_action_.fill(0.0);
+      fall_detect_s_ = 0.0;
+      recovery_upright_s_ = 0.0;
+      ++recovery_count_;
+      return true;
+    }
+  } else {
+    fall_detect_s_ = 0.0;
+  }
+  return false;
 }
 
 void PolicyRunner::set_walk_cmd(const WalkCmd& cmd) {
@@ -275,6 +344,9 @@ bool PolicyRunner::lookup_frozen_map(double wx, double wy, double& elev_out, dou
 }
 
 void PolicyRunner::trigger_jump(const JumpTarget& target) {
+  if (mode_ == DogMode::FALL_RECOVERY) {
+    return;
+  }
   jump_target_ = target;
   jump_step_count_ = 0;
   last_action_.fill(0.0);
@@ -430,12 +502,61 @@ std::vector<float> PolicyRunner::build_jump_obs(
 
 void PolicyRunner::compute_control_step(
     const mjModel* model, const mjData* data, bool use_raycast_fallback) {
+  // Check automatic fall-recovery hysteresis before dispatching active skill.
+  if (fall_recovery_enabled_ && base_body_id_ >= 0) {
+    const mjtNum* R = &data->xmat[9 * base_body_id_];
+    const double proj_gz = -R[8];
+    const double wx = data->qpos[root_qpos_adr_ + 0];
+    const double wy = data->qpos[root_qpos_adr_ + 1];
+    const double wz = data->qpos[root_qpos_adr_ + 2];
+    double base_height_m = stand_z_;
+    double min_foot_z = std::numeric_limits<double>::infinity();
+    for (int f = 0; f < 4; ++f) {
+      if (foot_geom_ids_[f] >= 0) {
+        min_foot_z = std::min(min_foot_z, static_cast<double>(data->geom_xpos[3 * foot_geom_ids_[f] + 2]));
+      }
+    }
+    if (std::isfinite(min_foot_z)) {
+      base_height_m = wz - min_foot_z;
+    } else {
+      double ground_z = 0.0;
+      double var_unused = 0.0;
+      if (lookup_frozen_map(wx, wy, ground_z, var_unused)) {
+        base_height_m = wz - ground_z;
+      }
+    }
+    update_fall_recovery_state(proj_gz, base_height_m, kStepDt);
+  }
+
   if (mode_ == DogMode::IDLE) {
     q_target_jnt_ = default_jnt_pos_;
     return;
   }
 
   Ort::MemoryInfo mem_info = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
+
+  if (mode_ == DogMode::FALL_RECOVERY) {
+    if (!recovery_session_) {
+      q_target_jnt_ = default_jnt_pos_;
+      return;
+    }
+    const WalkCmd saved_cmd = walk_cmd_;
+    walk_cmd_ = {0.0, 0.0, 0.0};
+    auto obs = build_walk_obs(data);
+    walk_cmd_ = saved_cmd;
+    std::array<int64_t, 2> shape{1, static_cast<int64_t>(obs.size())};
+    Ort::Value in_tensor = Ort::Value::CreateTensor<float>(mem_info, obs.data(), obs.size(), shape.data(), 2);
+    const char* in_names[] = {recovery_in_name_.c_str()};
+    const char* out_names[] = {recovery_out_name_.c_str()};
+    auto outputs = recovery_session_->Run(Ort::RunOptions{nullptr}, in_names, &in_tensor, 1, out_names, 1);
+    const float* act = outputs[0].GetTensorData<float>();
+    for (int i = 0; i < 12; ++i) {
+      const double a = std::isfinite(act[i]) ? static_cast<double>(act[i]) : 0.0;
+      last_action_[i] = a;
+      q_target_jnt_[i] = default_jnt_pos_[i] + kWalkScale * a;
+    }
+    return;
+  }
 
   if (mode_ == DogMode::WALK) {
     if (!walk_session_) {
@@ -450,8 +571,9 @@ void PolicyRunner::compute_control_step(
     auto outputs = walk_session_->Run(Ort::RunOptions{nullptr}, in_names, &in_tensor, 1, out_names, 1);
     const float* act = outputs[0].GetTensorData<float>();
     for (int i = 0; i < 12; ++i) {
-      last_action_[i] = static_cast<double>(act[i]);
-      q_target_jnt_[i] = default_jnt_pos_[i] + kWalkScale * last_action_[i];
+      const double a = std::isfinite(act[i]) ? static_cast<double>(act[i]) : 0.0;
+      last_action_[i] = a;
+      q_target_jnt_[i] = default_jnt_pos_[i] + kWalkScale * a;
     }
     walk_time_s_ += kStepDt;
     return;
@@ -460,9 +582,27 @@ void PolicyRunner::compute_control_step(
   // JUMP_HOLD or JUMP_GO
   if (jump_step_count_ == 0) {
     const double takeoff_ground_z = data->qpos[root_qpos_adr_ + 2] - stand_z_;
-    use_stepup_session_ = (stepup_session_ != nullptr && jump_target_.z > takeoff_ground_z + 0.05);
+    const double target_dist = std::hypot(
+        jump_target_.x - data->qpos[root_qpos_adr_ + 0],
+        jump_target_.y - data->qpos[root_qpos_adr_ + 1]);
+    use_runup_session_ = (runup_session_ != nullptr && (jump_target_.use_runup || target_dist >= 1.80));
+    if (use_runup_session_ && jump_target_.hold_time_s > 0.30) {
+      jump_target_.hold_time_s = 0.25;
+    }
+    use_stepup_session_ = (!use_runup_session_ && stepup_session_ != nullptr && jump_target_.z > takeoff_ground_z + 0.05);
   }
-  Ort::Session* active_sess = (use_stepup_session_ && stepup_session_) ? stepup_session_.get() : jump_session_.get();
+  Ort::Session* active_sess = jump_session_.get();
+  const std::string* in_name_ptr = &jump_in_name_;
+  const std::string* out_name_ptr = &jump_out_name_;
+  if (use_runup_session_ && runup_session_) {
+    active_sess = runup_session_.get();
+    in_name_ptr = &runup_in_name_;
+    out_name_ptr = &runup_out_name_;
+  } else if (use_stepup_session_ && stepup_session_) {
+    active_sess = stepup_session_.get();
+    in_name_ptr = &stepup_in_name_;
+    out_name_ptr = &stepup_out_name_;
+  }
   if (!active_sess) {
     q_target_jnt_ = default_jnt_pos_;
     return;
@@ -474,14 +614,13 @@ void PolicyRunner::compute_control_step(
   auto obs = build_jump_obs(model, data, use_raycast_fallback);
   std::array<int64_t, 2> shape{1, static_cast<int64_t>(obs.size())};
   Ort::Value in_tensor = Ort::Value::CreateTensor<float>(mem_info, obs.data(), obs.size(), shape.data(), 2);
-  const std::string& in_name = (use_stepup_session_ && stepup_session_) ? stepup_in_name_ : jump_in_name_;
-  const std::string& out_name = (use_stepup_session_ && stepup_session_) ? stepup_out_name_ : jump_out_name_;
-  const char* in_names[] = {in_name.c_str()};
-  const char* out_names[] = {out_name.c_str()};
+  const char* in_names[] = {in_name_ptr->c_str()};
+  const char* out_names[] = {out_name_ptr->c_str()};
   auto outputs = active_sess->Run(Ort::RunOptions{nullptr}, in_names, &in_tensor, 1, out_names, 1);
   const float* act = outputs[0].GetTensorData<float>();
   for (int i = 0; i < 12; ++i) {
-    const double a = std::clamp(static_cast<double>(act[i]), -kJumpClip, kJumpClip);
+    const double raw_a = std::isfinite(act[i]) ? static_cast<double>(act[i]) : 0.0;
+    const double a = std::clamp(raw_a, -kJumpClip, kJumpClip);
     last_action_[i] = a;
     q_target_jnt_[i] = default_jnt_pos_[i] + kJumpScale * a;
   }

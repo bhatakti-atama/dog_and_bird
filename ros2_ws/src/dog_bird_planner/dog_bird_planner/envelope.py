@@ -19,6 +19,12 @@ class JumpEnvelope:
     drop_bins: tuple[float, ...]
     # grid[r_idx][d_idx] = max passing gap width in meters (0.0 if none)
     max_gap_grid: tuple[tuple[float, ...], ...]
+    # Optional Plan 9 run-up envelope (drop_m can be negative for high step-ups up to -0.45 m)
+    runup_roughness_bins: tuple[float, ...] = ()
+    runup_drop_bins: tuple[float, ...] = ()
+    runup_max_gap_grid: tuple[tuple[float, ...], ...] = ()
+    runup_max_hurdle_m: float = 0.0
+    runup_min_runway_m: float = 1.6
 
     @classmethod
     def from_yaml(cls, path: Path | str) -> JumpEnvelope:
@@ -29,24 +35,24 @@ class JumpEnvelope:
             flat = data.get("max_gap_by_drop", {})
             table = {0.0: flat}
 
-        r_bins = tuple(sorted(float(r) for r in table.keys()))
-        d_set: set[float] = set()
-        for row in table.values():
-            for d in row.keys():
-                d_set.add(float(d))
-        d_bins = tuple(sorted(d_set))
-
-        grid: list[tuple[float, ...]] = []
-        for r in r_bins:
-            row_map = {float(k): float(v) for k, v in _lookup_float_key(table, r).items()}
-            grid.append(tuple(row_map.get(d, 0.0) for d in d_bins))
+        r_bins, d_bins, grid = _parse_2d_table(table)
+        ru_table = data.get("runup_max_gap_by_drop_and_roughness") or {}
+        if ru_table:
+            ru_r, ru_d, ru_grid = _parse_2d_table(ru_table)
+        else:
+            ru_r, ru_d, ru_grid = (), (), ()
 
         return cls(
             robot=str(data.get("robot", "go2_edu")),
             min_success_rate=float(data.get("min_success_rate", 0.9)),
             roughness_bins=r_bins,
             drop_bins=d_bins,
-            max_gap_grid=tuple(grid),
+            max_gap_grid=grid,
+            runup_roughness_bins=ru_r,
+            runup_drop_bins=ru_d,
+            runup_max_gap_grid=ru_grid,
+            runup_max_hurdle_m=float(data.get("runup_max_hurdle_m", 0.0)),
+            runup_min_runway_m=float(data.get("runup_min_runway_m", 1.6)),
         )
 
     def _step_up_indices(self) -> list[int]:
@@ -178,6 +184,73 @@ class JumpEnvelope:
             f"Within envelope (width={width_m:.2f} m <= {allowed:.2f} m, "
             f"drop={drop_m:.2f} m, rough={roughness_m:.3f} m)",
         )
+
+    def can_runup_jump(
+        self,
+        width_m: float,
+        drop_m: float,
+        roughness_m: float,
+        runway_length_m: float,
+        *,
+        hurdle_m: float = 0.0,
+        width_margin_m: float = 0.0,
+    ) -> tuple[bool, str]:
+        """Check whether (width, drop, roughness, hurdle) is feasible via dynamic run-up."""
+        if not self.runup_drop_bins or not self.runup_roughness_bins:
+            return False, "No run-up jump envelope configured"
+        if runway_length_m < self.runup_min_runway_m:
+            return (
+                False,
+                f"Runway {runway_length_m:.2f} m < min required {self.runup_min_runway_m:.2f} m for run-up",
+            )
+        if hurdle_m > self.runup_max_hurdle_m + 0.025:
+            return (
+                False,
+                f"Hurdle height {hurdle_m:.2f} m exceeds max measured run-up hurdle {self.runup_max_hurdle_m:.2f} m",
+            )
+        r = max(0.0, float(roughness_m))
+        if r > self.runup_roughness_bins[-1]:
+            return False, f"Roughness {r:.3f} m exceeds max run-up roughness {self.runup_roughness_bins[-1]:.3f} m"
+        if drop_m < self.runup_drop_bins[0] - 0.03 or drop_m > self.runup_drop_bins[-1] + 0.05:
+            return (
+                False,
+                f"Drop {drop_m:.2f} m outside run-up range [{self.runup_drop_bins[0]:.2f}, {self.runup_drop_bins[-1]:.2f}]",
+            )
+
+        ri0, ri1, rt = _bracket(self.runup_roughness_bins, r)
+        di0, di1, dt = _bracket(self.runup_drop_bins, drop_m)
+        v00 = self.runup_max_gap_grid[ri0][di0]
+        v01 = self.runup_max_gap_grid[ri0][di1]
+        v10 = self.runup_max_gap_grid[ri1][di0]
+        v11 = self.runup_max_gap_grid[ri1][di1]
+        v0 = (1.0 - dt) * v00 + dt * v01
+        v1 = (1.0 - dt) * v10 + dt * v11
+        allowed = ((1.0 - rt) * v0 + rt * v1) - width_margin_m
+        if allowed <= 0.0 or width_m > allowed + 1e-6:
+            return (
+                False,
+                f"Run-up gap width {width_m:.2f} m > run-up max {max(0.0, allowed):.2f} m "
+                f"(drop={drop_m:.2f} m, rough={r:.3f} m)",
+            )
+        return (
+            True,
+            f"Within run-up envelope (width={width_m:.2f} m <= {allowed:.2f} m, "
+            f"drop={drop_m:.2f} m, hurdle={hurdle_m:.2f} m, runway={runway_length_m:.2f} m)",
+        )
+
+
+def _parse_2d_table(table: dict[Any, Any]) -> tuple[tuple[float, ...], tuple[float, ...], tuple[tuple[float, ...], ...]]:
+    r_bins = tuple(sorted(float(r) for r in table.keys()))
+    d_set: set[float] = set()
+    for row in table.values():
+        for d in row.keys():
+            d_set.add(float(d))
+    d_bins = tuple(sorted(d_set))
+    grid: list[tuple[float, ...]] = []
+    for r in r_bins:
+        row_map = {float(k): float(v) for k, v in _lookup_float_key(table, r).items()}
+        grid.append(tuple(row_map.get(d, 0.0) for d in d_bins))
+    return r_bins, d_bins, tuple(grid)
 
 
 def _lookup_float_key(mapping: dict[Any, Any], target: float) -> Any:

@@ -1,0 +1,49 @@
+# Plan 9 Stage B1 — Single-Seed Cloud Validation Queue (RTX 5090, 8192 envs).
+# Run ONLY after `training/scripts/preflight_check.py` passes locally on RTX 3080 ($0).
+# Uses strict `cloud_gate.py` (no `|| true`) and `max_crashes: 2` so any failing skill stops fast.
+
+jobs:
+  - task: DogBird-GO2-RunBeam
+    iterations: 1200
+    num_envs: 8192
+    run_name: run_v2
+    seed: 42
+    max_crashes: 2
+    post_cmd: >-
+      PYTHONPATH=. uv run python eval/plan9_skill_eval.py
+      --skill run_beam --onnx "$JOB_ONNX" --trials 20
+      --out "$JOB_RUN_DIR/eval_metrics.json" &&
+      uv run python eval/cloud_gate.py
+      --metrics-json "$JOB_RUN_DIR/eval_metrics.json"
+      --min-success 0.75 --max-power-w 3000
+      --out "$JOB_RUN_DIR/gate_summary.json"
+
+  - task: DogBird-GO2-FallRecovery
+    iterations: 1000
+    num_envs: 8192
+    run_name: recover_v2
+    seed: 42
+    max_crashes: 2
+    post_cmd: >-
+      PYTHONPATH=. uv run python eval/plan9_skill_eval.py
+      --skill fall_recovery --onnx "$JOB_ONNX" --trials 30
+      --out "$JOB_RUN_DIR/eval_metrics.json" &&
+      uv run python eval/cloud_gate.py
+      --metrics-json "$JOB_RUN_DIR/eval_metrics.json"
+      --min-success 0.85 --max-power-w 3000
+      --out "$JOB_RUN_DIR/gate_summary.json"
+
+  - task: DogBird-GO2-RunUpParkour
+    iterations: 1800
+    num_envs: 8192
+    run_name: runup_v1_s42
+    seed: 42
+    max_crashes: 2
+    post_cmd: >-
+      PYTHONPATH=. uv run python eval/plan9_skill_eval.py
+      --skill runup_parkour --onnx "$JOB_ONNX" --trials 30
+      --out "$JOB_RUN_DIR/eval_metrics.json" &&
+      uv run python eval/cloud_gate.py
+      --metrics-json "$JOB_RUN_DIR/eval_metrics.json"
+      --min-success 0.70 --max-power-w 3000
+      --out "$JOB_RUN_DIR/gate_summary.json"

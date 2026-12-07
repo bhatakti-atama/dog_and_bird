@@ -12,7 +12,13 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from dogbird_training.terrains import GapDropTerrainCfg, StepUpLedgeTerrainCfg
+from dogbird_training.terrains import (
+    FallRecoveryTerrainCfg,
+    GapDropTerrainCfg,
+    NarrowBeamTerrainCfg,
+    RunUpGapTerrainCfg,
+    StepUpLedgeTerrainCfg,
+)
 
 SWEEP_GAP_WIDTHS = tuple(round(0.10 * i, 2) for i in range(1, 11))  # 0.10 ... 1.00 m
 SWEEP_DROPS = (0.05, 0.15, 0.25, 0.40)
@@ -125,3 +131,77 @@ def export_rough_sweep(
                     )
                     idx += 1
     return paths
+
+
+def export_narrow_beam_scene(
+    beam_width: float,
+    beam_length: float,
+    roughness: float,
+    seed: int,
+    path: Path,
+) -> Path:
+    """Write one NarrowBeamTerrainCfg patch with fixed values, in a body named 'terrain'."""
+    cfg = NarrowBeamTerrainCfg(
+        beam_length_range=(beam_length, beam_length),
+        beam_width_range=(beam_width, beam_width),
+        beam_roughness_range=(roughness, roughness),
+    )
+    spec = mujoco.MjSpec()
+    spec.modelname = f"beam_w{beam_width:.2f}_l{beam_length:.2f}"
+    spec.worldbody.add_body(name="terrain")
+    cfg.function(0.0, spec, np.random.default_rng(seed))
+    spec.worldbody.add_light(pos=[cfg.size[0] / 2, cfg.size[1] / 2, 6.0], dir=[0, 0, -1])
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(spec.to_xml())
+    return path
+
+
+def export_runup_gap_scene(
+    gap_width: float,
+    delta_z: float,
+    roughness: float,
+    far_hurdle_height: float,
+    seed: int,
+    path: Path,
+    takeoff_roughness: float = 0.0,
+) -> Path:
+    """Write one RunUpGapTerrainCfg patch with fixed values, in a body named 'terrain'."""
+    cfg = RunUpGapTerrainCfg(
+        gap_width_range=(gap_width, gap_width),
+        delta_z_range=(delta_z, delta_z),
+        delta_z_mode="difficulty",
+        roughness_range=(roughness, roughness),
+        takeoff_roughness_range=(takeoff_roughness, takeoff_roughness),
+        far_hurdle_height_range=(far_hurdle_height, far_hurdle_height),
+        hurdle_prob=1.0 if far_hurdle_height > 0.0 else 0.0,
+        rubble_patch_size=(1.8, 1.8) if (roughness > 0.0 or far_hurdle_height > 0.0) else None,
+        takeoff_rubble_patch_size=(2.2, 1.8) if takeoff_roughness > 0.0 else None,
+    )
+    spec = mujoco.MjSpec()
+    spec.modelname = f"runup_w{gap_width:.2f}_dz{delta_z:+.2f}_h{far_hurdle_height:.2f}"
+    spec.worldbody.add_body(name="terrain")
+    cfg.function(0.0, spec, np.random.default_rng(seed))
+    spec.worldbody.add_light(pos=[cfg.size[0] / 2, cfg.size[1] / 2, 6.0], dir=[0, 0, -1])
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(spec.to_xml())
+    return path
+
+
+def export_fall_recovery_scene(
+    roughness: float,
+    seed: int,
+    path: Path,
+) -> Path:
+    """Write one FallRecoveryTerrainCfg patch with fixed values, in a body named 'terrain'."""
+    cfg = FallRecoveryTerrainCfg(roughness_range=(roughness, roughness))
+    spec = mujoco.MjSpec()
+    spec.modelname = f"fall_recovery_r{roughness:.2f}"
+    spec.worldbody.add_body(name="terrain")
+    cfg.function(0.0, spec, np.random.default_rng(seed))
+    spec.worldbody.add_light(pos=[cfg.size[0] / 2, cfg.size[1] / 2, 6.0], dir=[0, 0, -1])
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(spec.to_xml())
+    return path

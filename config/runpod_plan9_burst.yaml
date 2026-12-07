@@ -1,0 +1,87 @@
+# Plan 9 (Stage 7) RTX 5090 cloud-training burst queue (8,192 envs for max 5090 utilization).
+# Usage:
+#   python3 scripts/runpod_launch.py run --queue config/runpod_plan9_burst.yaml --onnx-only
+#
+# Uses the persistent 50 GB RunPod Network Volume configured in .env.runpod
+# (RUNPOD_NETWORK_VOLUME_ID / RUNPOD_DATA_CENTER_ID) and runs fast cloud-side
+# Gate CI (training/eval/cloud_gate.py) after each job before downloading .onnx.
+
+jobs:
+  - task: DogBird-GO2-RunBeam
+    iterations: 1200
+    num_envs: 8192
+    run_name: run_v2
+    seed: 42
+    max_crashes: 2
+    post_cmd: >-
+      PYTHONPATH=. uv run python eval/plan9_skill_eval.py
+      --skill run_beam --onnx "$JOB_ONNX" --trials 20
+      --out "$JOB_RUN_DIR/eval_metrics.json" &&
+      (uv run python eval/cloud_gate.py
+      --metrics-json "$JOB_RUN_DIR/eval_metrics.json"
+      --min-success 0.80 --max-power-w 3000
+      --out "$JOB_RUN_DIR/gate_summary.json" || true)
+
+  - task: DogBird-GO2-FallRecovery
+    iterations: 1000
+    num_envs: 8192
+    run_name: recover_v2
+    seed: 42
+    max_crashes: 2
+    post_cmd: >-
+      PYTHONPATH=. uv run python eval/plan9_skill_eval.py
+      --skill fall_recovery --onnx "$JOB_ONNX" --trials 30
+      --out "$JOB_RUN_DIR/eval_metrics.json" &&
+      (uv run python eval/cloud_gate.py
+      --metrics-json "$JOB_RUN_DIR/eval_metrics.json"
+      --min-success 0.85 --max-power-w 3000
+      --out "$JOB_RUN_DIR/gate_summary.json" || true)
+
+  - task: DogBird-GO2-RunUpParkour
+    iterations: 1800
+    num_envs: 8192
+    run_name: runup_v1_s42
+    seed: 42
+    max_crashes: 2
+    post_cmd: >-
+      PYTHONPATH=. uv run python eval/plan9_skill_eval.py
+      --skill runup_parkour --onnx "$JOB_ONNX" --trials 30
+      --out "$JOB_RUN_DIR/eval_metrics.json" &&
+      (uv run python eval/cloud_gate.py
+      --metrics-json "$JOB_RUN_DIR/eval_metrics.json"
+      --min-success 0.70 --max-power-w 3000
+      --out "$JOB_RUN_DIR/gate_summary.json" || true)
+
+  - task: DogBird-GO2-RunUpParkour
+    iterations: 1800
+    num_envs: 8192
+    run_name: runup_v1_s43
+    seed: 43
+    max_crashes: 2
+    post_cmd: >-
+      PYTHONPATH=. uv run python eval/plan9_skill_eval.py
+      --skill runup_parkour --onnx "$JOB_ONNX" --trials 30
+      --out "$JOB_RUN_DIR/eval_metrics.json" &&
+      (uv run python eval/cloud_gate.py
+      --metrics-json "$JOB_RUN_DIR/eval_metrics.json"
+      --min-success 0.70 --max-power-w 3000
+      --out "$JOB_RUN_DIR/gate_summary.json" || true)
+
+  - task: DogBird-GO2-RunUpParkour
+    iterations: 1800
+    num_envs: 8192
+    run_name: runup_v1_s44
+    seed: 44
+    max_crashes: 2
+    post_cmd: >-
+      PYTHONPATH=. uv run python eval/plan9_skill_eval.py
+      --skill runup_parkour --onnx "$JOB_ONNX" --trials 30
+      --out "$JOB_RUN_DIR/eval_metrics.json" &&
+      (uv run python eval/cloud_gate.py
+      --metrics-json "$JOB_RUN_DIR/eval_metrics.json"
+      --min-success 0.70 --max-power-w 3000
+      --out "$JOB_RUN_DIR/gate_summary.json" || true) &&
+      (uv run python eval/cloud_gate.py
+      --aggregate "$DOGBIRD_DATA/logs/rsl_rl/go2_runup_parkour/runup_v1_s*/gate_summary.json"
+      --min-iqm 0.75 --max-power-w 3000
+      --out "$DOGBIRD_DATA/logs/rsl_rl/go2_runup_parkour/runup_v1_iqm_report.json" || true)

@@ -299,3 +299,43 @@ def test_stage6_all_walkable_surfaces_are_rough():
             large_flat_walkable.append(name)
     assert not large_flat_walkable, f"Found plain flat walkable boxes: {large_flat_walkable}"
     assert rough_cell_count >= 900, f"Expected all-rough cells across canyon, got {rough_cell_count}"
+
+
+
+def test_stage7_runup_canyon_visibility():
+    from build_stage2_scene import check_scene_visibility
+
+    stage7_xml = Path(__file__).resolve().parents[1] / "scenes" / "stage7_runup_canyon.xml"
+    assert stage7_xml.is_file(), f"Missing Stage 7 scene {stage7_xml}"
+
+    # 1. Gap A (0.90 m gap + +0.14 m occluder lip): strictly 0 Dog LiDAR & 0 D435i hits on blind landing!
+    rep_a = check_scene_visibility(
+        stage7_xml,
+        takeoff_xy=(3.70, 0.0),
+        takeoff_z=0.32,
+        near_edge_x_range=(3.75, 4.02),
+        landing_x_range=(5.15, 6.20),
+        landing_z=-0.25,
+        landing_z_tol=0.06,
+        bird_scout_xyz=(5.20, 0.0, 1.75),
+    )
+    assert rep_a.near_edge_lidar_hits >= 20, rep_a
+    assert rep_a.landing_lidar_hits == 0, rep_a
+    assert rep_a.landing_depth_hits == 0, rep_a
+    assert rep_a.bird_landing_hits >= 50, rep_a
+
+    # 2. Finale (+0.38 m high step-up ledge at x=9.40, top z=+0.13): strictly 0 Dog hits on elevated top behind riser!
+    rep_f = check_scene_visibility(
+        stage7_xml,
+        takeoff_xy=(8.90, 0.0),
+        takeoff_z=0.07,
+        near_edge_x_range=(8.95, 9.22),
+        landing_x_range=(9.65, 10.60),
+        landing_z=0.13,
+        landing_z_tol=0.04,
+        bird_scout_xyz=(9.65, 0.0, 1.90),
+    )
+    assert rep_f.near_edge_lidar_hits >= 20, rep_f
+    assert rep_f.landing_lidar_hits == 0, rep_f
+    assert rep_f.landing_depth_hits == 0, rep_f
+    assert rep_f.bird_landing_hits >= 50, rep_f

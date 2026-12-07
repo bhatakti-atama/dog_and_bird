@@ -35,8 +35,10 @@ def compute_walk_twist(
     goal_x: float,
     goal_y: float,
     goal_yaw: float,
+    *,
+    max_vx: float = 0.8,
 ) -> tuple[float, float, float, float, float]:
-    """Body-frame omnidirectional P controller for DogBird-GO2-Walk."""
+    """Body-frame omnidirectional P controller for DogBird-GO2-Walk / Run."""
     dx_w = goal_x - cur_x
     dy_w = goal_y - cur_y
     dist = math.hypot(dx_w, dy_w)
@@ -44,7 +46,7 @@ def compute_walk_twist(
     c, s = math.cos(cur_yaw), math.sin(cur_yaw)
     dx_b = c * dx_w + s * dy_w
     dy_b = -s * dx_w + c * dy_w
-    vx = max(-0.5, min(0.8, 1.2 * dx_b))
+    vx = max(-0.5, min(max_vx, 1.2 * dx_b))
     vy = max(-0.4, min(0.4, 1.2 * dy_b))
     wz = max(-0.8, min(0.8, 1.5 * yaw_err))
     return vx, vy, wz, dist, yaw_err
@@ -199,6 +201,88 @@ def align_map_z_datum(
     return aligned
 
 
+def backfill_from_coarse_map(
+    fine_map: GridMap,
+    coarse_map: GridMap | None,
+    coarse_var: float = 0.000225,
+    takeoff_xy: tuple[float, float] | None = None,
+    jump_yaw: float = 0.0,
+    max_forward_u: float = 1.50,
+) -> GridMap:
+    """Fill NaN cells on the approach runway of a fine GridMap using real /bird/coarse_map data.
+
+    When takeoff_xy is provided, ONLY backfills cells with longitudinal offset u <= max_forward_u
+    from takeoff_xy along jump_yaw so the gap pit ahead of the cliff edge is NEVER smeared or filled.
+    """
+    if coarse_map is None or "elevation" not in fine_map.layers or "elevation" not in coarse_map.layers:
+        return fine_map
+
+    f_elev_idx = fine_map.layers.index("elevation")
+    f_var_idx = fine_map.layers.index("variance") if "variance" in fine_map.layers else -1
+    f_arr = fine_map.data[f_elev_idx]
+    if len(f_arr.layout.dim) < 2:
+        return fine_map
+    f_cols = int(f_arr.layout.dim[0].size)
+    f_rows = int(f_arr.layout.dim[1].size)
+    f_res = float(fine_map.info.resolution)
+    if f_rows <= 0 or f_cols <= 0 or f_res <= 0.0:
+        return fine_map
+
+    c_elev_idx = coarse_map.layers.index("elevation")
+    c_arr = coarse_map.data[c_elev_idx]
+    if len(c_arr.layout.dim) < 2:
+        return fine_map
+    c_cols = int(c_arr.layout.dim[0].size)
+    c_rows = int(c_arr.layout.dim[1].size)
+    c_res = float(coarse_map.info.resolution)
+    if c_rows <= 0 or c_cols <= 0 or c_res <= 0.0:
+        return fine_map
+
+    c_cx = float(coarse_map.info.pose.position.x)
+    c_cy = float(coarse_map.info.pose.position.y)
+    c_lx = float(coarse_map.info.length_x)
+    c_ly = float(coarse_map.info.length_y)
+    c_data = c_arr.data
+
+    f_cx = float(fine_map.info.pose.position.x)
+    f_cy = float(fine_map.info.pose.position.y)
+    f_lx = float(fine_map.info.length_x)
+    f_ly = float(fine_map.info.length_y)
+    cos_y, sin_y = math.cos(jump_yaw), math.sin(jump_yaw)
+
+    filled = copy.deepcopy(fine_map)
+    f_elev = list(filled.data[f_elev_idx].data)
+    f_var = list(filled.data[f_var_idx].data) if f_var_idx >= 0 else None
+
+    for fc in range(f_cols):
+        wy = (f_cy + 0.5 * f_ly) - (fc + 0.5) * f_res
+        cc = int(math.floor(((c_cy + 0.5 * c_ly) - wy) / c_res))
+        if not (0 <= cc < c_cols):
+            continue
+        for fr in range(f_rows):
+            fidx = fc * f_rows + fr
+            if math.isfinite(f_elev[fidx]):
+                continue
+            wx = (f_cx + 0.5 * f_lx) - (fr + 0.5) * f_res
+            if takeoff_xy is not None:
+                u = cos_y * (wx - takeoff_xy[0]) + sin_y * (wy - takeoff_xy[1])
+                if u > max_forward_u:
+                    continue
+            cr = int(math.floor(((c_cx + 0.5 * c_lx) - wx) / c_res))
+            if not (0 <= cr < c_rows):
+                continue
+            cz = float(c_data[cc * c_rows + cr])
+            if math.isfinite(cz):
+                f_elev[fidx] = cz
+                if f_var is not None and fidx < len(f_var):
+                    f_var[fidx] = float(coarse_var)
+
+    filled.data[f_elev_idx].data = f_elev
+    if f_var is not None:
+        filled.data[f_var_idx].data = f_var
+    return filled
+
+
 class DogCommander(Node):
     def __init__(self) -> None:
         super().__init__("dog_commander")
@@ -211,6 +295,7 @@ class DogCommander(Node):
         self._cb_group = ReentrantCallbackGroup()
         self._odom: Odometry | None = None
         self._fused_map: GridMap | None = None
+        self._coarse_map: GridMap | None = None
         self._last_tag_pose_t: float = -1e9
 
         self._cmd_vel_pub = self.create_publisher(Twist, "/dog/cmd_vel", 10)
@@ -221,6 +306,7 @@ class DogCommander(Node):
 
         self.create_subscription(Odometry, "/dog/odom", self._on_odom, 10, callback_group=self._cb_group)
         self.create_subscription(GridMap, "/fused_map", self._on_map, 10, callback_group=self._cb_group)
+        self.create_subscription(GridMap, "/bird/coarse_map", self._on_coarse_map, 5, callback_group=self._cb_group)
         self.create_subscription(
             PoseWithCovarianceStamped, "/bird/dog_pose_est", self._on_tag_pose, 10, callback_group=self._cb_group
         )
@@ -239,6 +325,9 @@ class DogCommander(Node):
 
     def _on_map(self, msg: GridMap) -> None:
         self._fused_map = msg
+
+    def _on_coarse_map(self, msg: GridMap) -> None:
+        self._coarse_map = msg
 
     def _on_tag_pose(self, _msg: PoseWithCovarianceStamped) -> None:
         self._last_tag_pose_t = self._sim_now()
@@ -290,21 +379,31 @@ class DogCommander(Node):
                 break
             time.sleep(0.05)
 
+        is_runup = math.hypot(tx - gx, ty - gy) >= 1.80
+        takeoff_dist_tol = 0.12 if is_runup else 0.035
+        takeoff_yaw_tol = 0.08 if is_runup else 0.06
+        walk_timeout_s = 30.0 if is_runup else 20.0
+        max_vx_back = -0.55 if is_runup else -0.40
+        max_vx_fwd = 0.55 if is_runup else 0.45
+
         t0 = self._sim_now()
         arrived = False
         dist = float("inf")
-        while rclpy.ok() and self._sim_now() - t0 < 20.0:
+        while rclpy.ok() and self._sim_now() - t0 < walk_timeout_s:
             p = self._odom.pose.pose.position
             yaw = yaw_from_quat(self._odom.pose.pose.orientation)
             vx, vy, wz, dist, yaw_err = compute_walk_twist(p.x, p.y, yaw, gx, gy, gyaw)
             fb.phase = Jump.Feedback.PHASE_WALKING_TO_TAKEOFF
             fb.distance_to_takeoff_m = float(dist)
             goal_handle.publish_feedback(fb)
-            if dist <= 0.035 and abs(yaw_err) <= 0.06:
+            elapsed_walk = self._sim_now() - t0
+            eff_dist_tol = takeoff_dist_tol if (is_runup or elapsed_walk < 10.0) else 0.10
+            eff_yaw_tol = takeoff_yaw_tol if (is_runup or elapsed_walk < 10.0) else 0.10
+            if dist <= eff_dist_tol and abs(yaw_err) <= eff_yaw_tol:
                 arrived = True
                 break
             tw = Twist()
-            tw.linear.x = max(-0.4, min(0.45, vx))
+            tw.linear.x = max(max_vx_back, min(max_vx_fwd, vx))
             tw.linear.y = max(-0.3, min(0.3, vy))
             tw.angular.z = max(-0.6, min(0.6, wz))
             self._cmd_vel_pub.publish(tw)
@@ -328,8 +427,13 @@ class DogCommander(Node):
             self._set_bird_mode("SCOUT_LANDING")
             elapsed = self._sim_now() - t_accum
             if self._fused_map is not None:
+                check_map = (
+                    backfill_from_coarse_map(self._fused_map, self._coarse_map, takeoff_xy=(gx, gy), jump_yaw=gyaw)
+                    if is_runup
+                    else self._fused_map
+                )
                 map_ready, stats = check_map_readiness(
-                    self._fused_map, (gx, gy), (tx, ty), self._min_coverage, self._max_mean_var
+                    check_map, (gx, gy), (tx, ty), self._min_coverage, self._max_mean_var
                 )
             if elapsed >= self._min_accum_s and (not self._require_map_readiness or map_ready):
                 break
@@ -355,23 +459,37 @@ class DogCommander(Node):
             self._publish_zero_vel()
             time.sleep(0.02)
 
-        # Phase 2: Freeze /fused_map -> /dog/jump_map and trigger /dog/jump_cmd.
+        # Phase 2: Freeze /fused_map (backfilled on runway from real /bird/coarse_map) -> /dog/jump_map & /dog/jump_cmd.
+        is_runup = math.hypot(tx - gx, ty - gy) >= 1.80
         p_to = self._odom.pose.pose.position
-        self.get_logger().info(f"Freezing map and triggering jump from ({p_to.x:.3f}, {p_to.y:.3f}, {p_to.z:.3f})")
+        self.get_logger().info(
+            f"Freezing map and triggering {'run-up' if is_runup else 'standing'} jump from "
+            f"({p_to.x:.3f}, {p_to.y:.3f}, {p_to.z:.3f})"
+        )
         fb.phase = Jump.Feedback.PHASE_FREEZING_MAP
         fb.distance_to_takeoff_m = 0.0
         goal_handle.publish_feedback(fb)
         gz = goal.takeoff_pose.pose.position.z
-        frozen = align_map_z_datum(self._fused_map, (p_to.x, p_to.y), gyaw, expected_takeoff_z=gz)
+        base_map = (
+            backfill_from_coarse_map(self._fused_map, self._coarse_map, takeoff_xy=(p_to.x, p_to.y), jump_yaw=gyaw)
+            if is_runup
+            else self._fused_map
+        )
+        frozen = align_map_z_datum(base_map, (p_to.x, p_to.y), gyaw, expected_takeoff_z=gz)
         self._jump_map_pub.publish(frozen)
         time.sleep(0.05)
         self._jump_cmd_pub.publish(goal.landing_target)
 
-        # Phase 3: Monitor jump execution (up to 6.0 s sim time; require 2.0 s stable at target).
+        # Phase 3: Monitor jump execution (up to 6.0 s standing / 8.0 s run-up; require stable upright landing).
         t_jump = self._sim_now()
+        max_jump_s = 8.0 if is_runup else 6.0
+        req_hold_s = 1.5 if is_runup else 2.0
+        target_dist_u = math.hypot(tx - gx, ty - gy)
+        cos_g, sin_g = math.cos(gyaw), math.sin(gyaw)
+        tz = goal.landing_target.pose.position.z
         stable_since: float | None = None
         succeeded = False
-        while rclpy.ok() and self._sim_now() - t_jump < 6.0:
+        while rclpy.ok() and self._sim_now() - t_jump < max_jump_s:
             fb.phase = Jump.Feedback.PHASE_JUMPING
             goal_handle.publish_feedback(fb)
             p = self._odom.pose.pose.position
@@ -381,10 +499,22 @@ class DogCommander(Node):
             err = math.hypot(p.x - tx, p.y - ty)
             speed = math.hypot(v.x, v.y)
             now = self._sim_now()
-            if upright > 0.8 and err <= 0.15 and speed < 0.30 and (now - t_jump) > 1.0:
+            if is_runup:
+                u_prog = cos_g * (p.x - gx) + sin_g * (p.y - gy)
+                v_lat = abs(-sin_g * (p.x - tx) + cos_g * (p.y - ty))
+                # Must be upright, above pit, past the far edge, and within reasonable dynamic braking zone.
+                in_zone = (
+                    u_prog >= 0.85 * target_dist_u
+                    and err <= 1.80
+                    and v_lat <= 0.90
+                    and p.z >= tz - 0.15
+                )
+            else:
+                in_zone = err <= 0.15
+            if upright > 0.8 and in_zone and speed < 0.35 and (now - t_jump) > 1.0:
                 if stable_since is None:
                     stable_since = now
-                elif now - stable_since >= 2.0:
+                elif now - stable_since >= req_hold_s:
                     succeeded = True
                     break
             else:

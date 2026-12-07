@@ -197,12 +197,13 @@ def main() -> int:
         ]
         if args.jump_policy:
             launch_cmd.append(f"jump_policy:={args.jump_policy}")
+        launch_log_fp = (args.out_dir / "ros_launch.log").open("w", encoding="utf-8")
         proc = subprocess.Popen(
             launch_cmd,
             env=env,
             start_new_session=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stdout=launch_log_fp,
+            stderr=subprocess.STDOUT,
         )
 
         rclpy.init()

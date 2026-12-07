@@ -195,3 +195,35 @@ def test_queue_done_marker_skip_and_from_job(tmp_path: Path, monkeypatch):
     data = json.loads(manifest.read_text(encoding="utf-8"))
     assert data["jobs"][0]["status"] == "skipped_done"
     assert data["jobs"][1]["status"] == "success"
+
+
+def test_apply_env_defaults_reads_network_volume_and_datacenter():
+    parser = launch.build_parser()
+    args = parser.parse_args(
+        ["run", "--task", "DogBird-GO2-StandJump-Rough", "--iterations", "100"]
+    )
+    env = {
+        "RUNPOD_NETWORK_VOLUME_ID": "vol-xyz999",
+        "RUNPOD_DATA_CENTER_ID": "EU-RO-1",
+    }
+    launch.apply_env_defaults(args, env)
+    assert args.network_volume_id == "vol-xyz999"
+    assert args.data_center_id == "EU-RO-1"
+    cmd = launch.build_pod_create_cmd(args, "dogbird-env-vol")
+    assert "--network-volume-id" in cmd and "vol-xyz999" in cmd
+    assert "--data-center-ids" in cmd and "EU-RO-1" in cmd
+
+    # Explicit CLI flags override env defaults
+    args_cli = parser.parse_args(
+        [
+            "run",
+            "--task", "DogBird-GO2-StandJump-Rough",
+            "--iterations", "100",
+            "--network-volume-id", "vol-cli",
+            "--data-center-id", "US-TX-3",
+        ]
+    )
+    launch.apply_env_defaults(args_cli, env)
+    assert args_cli.network_volume_id == "vol-cli"
+    assert args_cli.data_center_id == "US-TX-3"
+

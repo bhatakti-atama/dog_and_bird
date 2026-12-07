@@ -18,6 +18,7 @@ enum class DogMode {
   WALK = 1,
   JUMP_HOLD = 2,
   JUMP_GO = 3,
+  FALL_RECOVERY = 4,
 };
 
 struct WalkCmd {
@@ -32,6 +33,7 @@ struct JumpTarget {
   double z{0.0};
   double yaw{0.0};
   double hold_time_s{0.5};
+  bool use_runup{false};
 };
 
 struct SafetyTelemetry {
@@ -54,11 +56,22 @@ class PolicyRunner {
       const RobotConfig& cfg,
       const std::string& prefix = "dog/");
 
-  /// Load ONNX policies (empty path skips loading that policy; optional stepup_onnx handles upward ledges).
+  /// Load ONNX policies (empty path skips loading that policy).
   void load_policies(
       const std::string& walk_onnx,
       const std::string& jump_onnx,
-      const std::string& stepup_onnx = "");
+      const std::string& stepup_onnx = "",
+      const std::string& runup_onnx = "",
+      const std::string& recovery_onnx = "");
+
+  /// Enable or disable automatic fall-recovery hysteresis monitoring (enabled automatically when recovery_onnx is loaded).
+  void set_fall_recovery_enabled(bool enabled) { fall_recovery_enabled_ = enabled; }
+
+  /// Update fall-recovery hysteresis state machine with projected gravity z and base height above ground.
+  /// Enters FALL_RECOVERY when proj_gz > -0.40 or height < 0.14 m for >= 0.25 s;
+  /// exits back to WALK when proj_gz < -0.92 and height > 0.28 m for >= 0.50 s.
+  bool update_fall_recovery_state(double proj_gz, double base_height_m, double dt_s);
+  int recovery_count() const { return recovery_count_; }
 
   /// Reset Dog pose to (x, y, z, yaw), default joint angles, IDLE mode.
   void reset(const mjModel* model, mjData* data, double x, double y, double z, double yaw = 0.0);
@@ -116,10 +129,19 @@ class PolicyRunner {
   std::unique_ptr<Ort::Session> walk_session_;
   std::unique_ptr<Ort::Session> jump_session_;
   std::unique_ptr<Ort::Session> stepup_session_;
+  std::unique_ptr<Ort::Session> runup_session_;
+  std::unique_ptr<Ort::Session> recovery_session_;
   std::string walk_in_name_, walk_out_name_;
   std::string jump_in_name_, jump_out_name_;
   std::string stepup_in_name_, stepup_out_name_;
+  std::string runup_in_name_, runup_out_name_;
+  std::string recovery_in_name_, recovery_out_name_;
   bool use_stepup_session_{false};
+  bool use_runup_session_{false};
+  bool fall_recovery_enabled_{false};
+  double fall_detect_s_{0.0};
+  double recovery_upright_s_{0.0};
+  int recovery_count_{0};
 
   int base_body_id_{-1};
   int terrain_body_id_{-1};

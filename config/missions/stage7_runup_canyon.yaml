@@ -1,0 +1,32 @@
+# Stage 7 mission configuration (authored at spawn — ZERO terrain, gap, hurdle, or ledge geometry).
+# Only the GPS target coordinate, survey altitude, and candidate route waypoints are known.
+
+mission_id: stage7_runup_canyon
+frame_id: map
+survey_altitude_m: 5.0
+
+target:
+  x: 10.20
+  y: 0.0
+  z: 0.13
+  yaw: 0.0
+
+routes:
+  - id: route_A_runup
+    # Direct north lane: 0.90 m blind gap with +0.14 m occluder lip -> lower terrace -> +0.35 m finale ledge.
+    waypoints:
+      - [1.5, 0.0]
+      - [3.5, 0.0]
+      - [7.2, 0.0]
+      - [8.8, 0.0]
+      - [10.20, 0.0]
+
+  - id: route_B_beam
+    # South lane: 30 cm narrow beam crossing -> lower terrace -> +0.35 m finale ledge.
+    waypoints:
+      - [1.5, 0.0]
+      - [2.5, -3.0]
+      - [7.2, -3.0]
+      - [7.2, 0.0]
+      - [8.8, 0.0]
+      - [10.20, 0.0]

@@ -658,3 +658,17 @@ def terrain_levels_jump(env: ManagerBasedRlEnv, env_ids: torch.Tensor, command_n
         up, down = torch.zeros_like(up), torch.zeros_like(down)
     terrain.update_env_origins(env_ids, up, down)
     return torch.mean(terrain.terrain_levels.float())
+
+
+
+def mechanical_power_excess(
+    env: ManagerBasedRlEnv,
+    asset_name: str = "robot",
+    limit_w: float = 2600.0,
+) -> torch.Tensor:
+    """Excess total mechanical power above limit_w (in kW), penalizing peaks near Go2's 3000 W ceiling."""
+    robot = env.scene[asset_name]
+    tau = robot.data.actuator_force
+    qd = robot.data.joint_vel
+    power_w = (tau * qd).abs().sum(dim=-1)
+    return torch.clamp(power_w - limit_w, min=0.0) * 1.0e-3

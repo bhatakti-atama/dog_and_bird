@@ -16,6 +16,7 @@ from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description() -> LaunchDescription:
@@ -63,6 +64,8 @@ def generate_launch_description() -> LaunchDescription:
     walk_policy = LaunchConfiguration("walk_policy")
     jump_policy = LaunchConfiguration("jump_policy")
     stepup_policy = LaunchConfiguration("stepup_policy")
+    runup_policy = LaunchConfiguration("runup_policy")
+    recovery_policy = LaunchConfiguration("recovery_policy")
 
     is_real = IfCondition(PythonExpression(["'", mode, "' == 'real'"]))
     is_oracle = IfCondition(PythonExpression(["'", mode, "' == 'oracle'"]))
@@ -83,10 +86,14 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument("scene_xml", default_value=default_scene),
         DeclareLaunchArgument("mission_yaml", default_value=default_mission),
         DeclareLaunchArgument("envelope_yaml", default_value=default_envelope),
+        DeclareLaunchArgument("max_follow_vx", default_value="0.55"),
+        DeclareLaunchArgument("enable_runup", default_value="false"),
         DeclareLaunchArgument("robot_config_yaml", default_value=default_robot_cfg),
         DeclareLaunchArgument("walk_policy", default_value=default_walk_onnx),
         DeclareLaunchArgument("jump_policy", default_value=default_jump_onnx),
         DeclareLaunchArgument("stepup_policy", default_value=""),
+        DeclareLaunchArgument("runup_policy", default_value=""),
+        DeclareLaunchArgument("recovery_policy", default_value=""),
 
         Node(
             package="dog_bird_sim",
@@ -99,6 +106,8 @@ def generate_launch_description() -> LaunchDescription:
                 "walk_onnx": walk_policy,
                 "jump_onnx": jump_policy,
                 "stepup_onnx": stepup_policy,
+                "runup_onnx": runup_policy,
+                "recovery_onnx": recovery_policy,
                 "enable_rendering": enable_rendering,
                 "enable_dog_depth": enable_dog_depth,
                 "enable_lidar": True,
@@ -232,8 +241,8 @@ def generate_launch_description() -> LaunchDescription:
                 "map_frame": "map",
                 "dog_base_frame": "dog/base_link",
                 "resolution": 0.05,
-                "length_x": 6.0,
-                "length_y": 6.0,
+                "length_x": 8.0,
+                "length_y": 8.0,
                 "center_x": 4.2,
                 "center_y": 0.0,
                 "publish_hz": 5.0,
@@ -286,6 +295,8 @@ def generate_launch_description() -> LaunchDescription:
                 "target_tolerance_m": 0.40,
                 "survey_dwell_s": 1.5,
                 "scout_dwell_s": 4.5,
+                "max_follow_vx": ParameterValue(LaunchConfiguration("max_follow_vx"), value_type=float),
+                "enable_runup": ParameterValue(LaunchConfiguration("enable_runup"), value_type=bool),
             }],
         ),
         Node(

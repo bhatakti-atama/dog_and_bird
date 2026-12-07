@@ -191,3 +191,83 @@ def test_gap_drop_rough_takeoff_patch():
     assert all(-0.015 - 1e-6 <= z <= 0.015 + 1e-6 for z in zs)
     assert max(zs) - min(zs) > 0.005  # genuinely rough, not flat
     assert len(out.geometries) <= 220
+
+
+# --- Plan 9: Narrow beams, run-up parkour gaps/hurdles, fall recovery ---
+
+def test_narrow_beam_terrain_geometry_and_pit():
+    from dogbird_training.terrains import NarrowBeamTerrainCfg
+
+    cfg = NarrowBeamTerrainCfg(
+        beam_length_range=(2.0, 3.0),
+        beam_width_range=(0.40, 0.25),
+        beam_roughness_range=(0.0, 0.02),
+    )
+    out, m = build(cfg, 1.0, seed=7)
+    y_mid = cfg.size[1] / 2
+    x_beam_mid = cfg.start_platform_length + 1.5
+    # On the 25 cm beam centerline -> near z = 0
+    z_on = height_at(m, x_beam_mid, y_mid)
+    assert -0.02 - 1e-6 <= z_on <= 0.02 + 1e-6
+    # Outside the 25 cm beam (+/- 0.20 m off centerline) -> pit floor
+    assert height_at(m, x_beam_mid, y_mid + 0.20) == pytest.approx(-cfg.pit_depth, abs=1e-6)
+    assert height_at(m, x_beam_mid, y_mid - 0.20) == pytest.approx(-cfg.pit_depth, abs=1e-6)
+    # Start & end platforms at z = 0
+    assert height_at(m, cfg.start_platform_length - 0.1, y_mid) == pytest.approx(0.0, abs=1e-6)
+    assert height_at(m, cfg.start_platform_length + 3.0 + 0.2, y_mid) == pytest.approx(0.0, abs=1e-6)
+    assert len(out.geometries) <= MAX_GEOMS_PER_PATCH
+
+
+def test_runup_gap_terrain_dropdown_hurdle_and_stepup():
+    from dogbird_training.terrains import RunUpGapTerrainCfg
+
+    # 1. Drop-down with +0.14 m occluder hurdle lip
+    cfg_hurdle = RunUpGapTerrainCfg(
+        gap_width_range=(0.90, 0.90),
+        delta_z_range=(-0.25, -0.25),
+        delta_z_mode="difficulty",
+        roughness_range=(0.02, 0.02),
+        far_hurdle_height_range=(0.14, 0.14),
+    )
+    out_h, m_h = build(cfg_hurdle, 1.0, seed=3)
+    y_mid = cfg_hurdle.size[1] / 2
+    x_land = cfg_hurdle.runway_length + 0.90
+    assert out_h.origin[0] <= cfg_hurdle.runway_length - 1.6
+    # Gap pit
+    assert height_at(m_h, cfg_hurdle.runway_length + 0.45, y_mid) == pytest.approx(-cfg_hurdle.pit_depth, abs=1e-6)
+    # +0.14 m occluder lip right at x_land
+    assert height_at(m_h, x_land + 0.05, y_mid) == pytest.approx(0.14, abs=1e-6)
+    # Rough landing behind the occluder lip at -0.25 +/- 0.02
+    z_land = height_at(m_h, x_land + 0.50, y_mid)
+    assert -0.27 - 1e-6 <= z_land <= -0.23 + 1e-6
+    assert len(out_h.geometries) <= MAX_GEOMS_PER_PATCH
+
+    # 2. High step-up (+0.35 m) without hurdle
+    cfg_step = RunUpGapTerrainCfg(
+        gap_width_range=(0.20, 0.20),
+        delta_z_range=(0.35, 0.35),
+        delta_z_mode="difficulty",
+        roughness_range=(0.02, 0.02),
+        far_hurdle_height_range=(0.0, 0.0),
+    )
+    out_s, m_s = build(cfg_step, 1.0, seed=4)
+    z_up = height_at(m_s, cfg_step.runway_length + 0.20 + 0.50, y_mid)
+    assert 0.33 - 1e-6 <= z_up <= 0.37 + 1e-6
+    assert out_s.flat_patches["far_edge"][0, 2] == pytest.approx(0.35)
+
+
+def test_fall_recovery_terrain_geometry():
+    from dogbird_training.terrains import FallRecoveryTerrainCfg
+
+    cfg = FallRecoveryTerrainCfg(roughness_range=(0.0, 0.05))
+    out, m = build(cfg, 1.0, seed=9)
+    cx, cy = cfg.size[0] / 2, cfg.size[1] / 2
+    zs = [
+        height_at(m, cx + dx, cy + dy)
+        for dx in np.linspace(-0.9, 0.9, 7)
+        for dy in np.linspace(-0.9, 0.9, 7)
+    ]
+    assert all(-0.05 - 1e-6 <= z <= 0.05 + 1e-6 for z in zs)
+    assert max(zs) - min(zs) > 0.01
+    assert len(out.geometries) <= 200
+

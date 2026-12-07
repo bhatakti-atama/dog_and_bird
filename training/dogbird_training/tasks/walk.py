@@ -8,8 +8,10 @@ real-robot torque, velocity, and joint limits from `config/robots/go2_edu.yaml`.
 from __future__ import annotations
 
 from mjlab.envs import ManagerBasedRlEnvCfg
+from mjlab.managers.reward_manager import RewardTermCfg
 from mjlab.rl import RslRlOnPolicyRunnerCfg, RslRlPpoAlgorithmCfg
 from mjlab.tasks.registry import register_mjlab_task
+from mjlab.terrains.terrain_generator import TerrainGeneratorCfg
 
 from src.tasks.velocity.config.go2.env_cfgs import unitree_go2_flat_env_cfg, unitree_go2_rough_env_cfg
 from src.tasks.velocity.config.go2.rl_cfg import unitree_go2_ppo_runner_cfg
@@ -17,11 +19,14 @@ from src.tasks.velocity.mdp import UniformVelocityCommandCfg
 from src.tasks.velocity.rl import VelocityOnPolicyRunner
 
 from dogbird_training.robot import go2_entity_cfg
+from dogbird_training.tasks import jump_mdp
 from dogbird_training.tasks.stand_jump import StandJumpPpoAlgorithmCfg
+from dogbird_training.terrains import FallRecoveryTerrainCfg, NarrowBeamTerrainCfg
 
 TASK_ID = "DogBird-GO2-Walk"
 SYM_TASK_ID = "DogBird-GO2-Walk-Sym"
 ROUGH_WALK_TASK_ID = "DogBird-GO2-Walk-Rough"
+RUN_BEAM_TASK_ID = "DogBird-GO2-RunBeam"
 
 
 def walk_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
@@ -101,6 +106,59 @@ def walk_rough_rl_cfg() -> RslRlOnPolicyRunnerCfg:
     return cfg
 
 
+def run_beam_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+    """Dynamic rough running (1.5–2.2 m/s) with identical 47-float proprioceptive actor ABI.
+
+    Warm-started from `walk_rough_v2` so it drops straight into C++ PolicyRunner without ABI changes.
+    """
+    cfg = walk_rough_env_cfg(play=play)
+    cfg.scene.num_envs = 8192
+    cfg.scene.terrain.terrain_generator = TerrainGeneratorCfg(
+        size=(10.0, 4.0),
+        num_rows=6,
+        num_cols=4,
+        border_width=2.0,
+        curriculum=not play,
+        sub_terrains={
+            "rough_0": FallRecoveryTerrainCfg(size=(10.0, 4.0), roughness_range=(0.0, 0.03), rubble_patch_size=(4.0, 2.4)),
+            "rough_1": FallRecoveryTerrainCfg(size=(10.0, 4.0), roughness_range=(0.0, 0.04), rubble_patch_size=(4.0, 2.4)),
+            "rough_2": FallRecoveryTerrainCfg(size=(10.0, 4.0), roughness_range=(0.0, 0.05), rubble_patch_size=(4.0, 2.4)),
+            "rough_3": FallRecoveryTerrainCfg(size=(10.0, 4.0), roughness_range=(0.0, 0.05), rubble_patch_size=(4.0, 2.4)),
+        },
+    )
+    twist_cmd = cfg.commands["twist"]
+    assert isinstance(twist_cmd, UniformVelocityCommandCfg)
+    twist_cmd.rel_standing_envs = 0.08
+    if not play:
+        twist_cmd.ranges.lin_vel_x = (-0.5, 2.2)
+        twist_cmd.ranges.lin_vel_y = (-0.5, 0.5)
+        twist_cmd.ranges.ang_vel_z = (-1.2, 1.2)
+    # Strongly reward 1.5–2.2 m/s running and relax slow-trot pose/gait constraints.
+    if "track_linear_velocity" in cfg.rewards:
+        cfg.rewards["track_linear_velocity"].weight = 6.0
+        cfg.rewards["track_linear_velocity"].params["std"] = 0.7
+    if "pose" in cfg.rewards:
+        cfg.rewards["pose"].weight = 0.15
+    if "action_rate_l2" in cfg.rewards:
+        cfg.rewards["action_rate_l2"].weight = -0.015
+    if "foot_gait" in cfg.rewards:
+        cfg.rewards["foot_gait"].weight = 0.10
+    cfg.rewards["power_over_limit"] = RewardTermCfg(
+        func=jump_mdp.mechanical_power_excess,
+        weight=-5.0,
+        params={"limit_w": 2400.0},
+    )
+    return cfg
+
+
+def run_beam_rl_cfg() -> RslRlOnPolicyRunnerCfg:
+    cfg = walk_sym_rl_cfg()
+    cfg.experiment_name = "go2_run_beam"
+    cfg.save_interval = 100
+    cfg.max_iterations = 2500
+    return cfg
+
+
 register_mjlab_task(
     task_id=TASK_ID,
     env_cfg=walk_env_cfg(),
@@ -122,5 +180,13 @@ register_mjlab_task(
     env_cfg=walk_rough_env_cfg(),
     play_env_cfg=walk_rough_env_cfg(play=True),
     rl_cfg=walk_rough_rl_cfg(),
+    runner_cls=VelocityOnPolicyRunner,
+)
+
+register_mjlab_task(
+    task_id=RUN_BEAM_TASK_ID,
+    env_cfg=run_beam_env_cfg(),
+    play_env_cfg=run_beam_env_cfg(play=True),
+    rl_cfg=run_beam_rl_cfg(),
     runner_cls=VelocityOnPolicyRunner,
 )

@@ -72,6 +72,8 @@ class MissionStateMachine:
         survey_dwell_s: float = 1.5,
         scout_dwell_s: float = 4.5,
         width_margin_m: float = 0.0,
+        max_follow_vx: float = 0.55,
+        enable_runup: bool = False,
     ) -> None:
         self.mission = mission
         self.envelope = envelope
@@ -79,6 +81,8 @@ class MissionStateMachine:
         self.survey_dwell_s = survey_dwell_s
         self.scout_dwell_s = scout_dwell_s
         self.width_margin_m = width_margin_m
+        self.max_follow_vx = max(0.30, float(max_follow_vx))
+        self.enable_runup = bool(enable_runup)
 
         self.state = MissionState.WAIT_FOR_LOCK
         self.survey_wps = compute_survey_waypoints(mission)
@@ -203,8 +207,9 @@ class MissionStateMachine:
             # Detect upcoming gap along active route using coarse map (triggering close-up fine scout).
             seg_key = (self.active_route.id, self.wp_idx)
             if seg_key not in self.crossed_segments:
+                lookahead = 1.40 + max(0.0, self.max_follow_vx - 0.55) * 0.8
                 found, gap_xy, cross_yaw = detect_gap_ahead(
-                    coarse_map, (dx, dy), self.active_route, self.wp_idx, lookahead_m=1.40
+                    coarse_map, (dx, dy), self.active_route, self.wp_idx, lookahead_m=lookahead
                 )
                 if found:
                     self._gap_counter += 1
@@ -234,11 +239,13 @@ class MissionStateMachine:
             # Walk smoothly toward current waypoint (slow down on sharp turns so Bird keeps AprilTag lock).
             wx, wy = self.active_route.waypoints[self.wp_idx]
             goal_yaw = math.atan2(wy - dy, wx - dx) if math.hypot(wx - dx, wy - dy) > 0.15 else dyaw
-            vx, vy, wz, _, yaw_err = compute_walk_twist(dx, dy, dyaw, wx, wy, goal_yaw)
+            vx, vy, wz, _, yaw_err = compute_walk_twist(
+                dx, dy, dyaw, wx, wy, goal_yaw, max_vx=self.max_follow_vx
+            )
             if abs(yaw_err) > 0.45:
                 vx *= 0.25
                 vy *= 0.25
-            vx = max(-0.4, min(0.55, vx))
+            vx = max(-0.4, min(self.max_follow_vx, vx))
             vy = max(-0.3, min(0.3, vy))
             wz = max(-0.55, min(0.55, wz))
             return MissionStepOutput(state=self.state, dog_cmd_vel=(vx, vy, wz), bird_mode="BUDDY")
@@ -264,7 +271,9 @@ class MissionStateMachine:
                 (dx, dy),
                 self._pending_gap_yaw,
                 self.envelope,
+                coarse_map=coarse_map,
                 width_margin_m=self.width_margin_m,
+                allow_runup=self.enable_runup,
             )
             dec_tuple = (
                 self.active_route.id,
@@ -303,6 +312,17 @@ class MissionStateMachine:
                 self._jump_dispatched = False
                 if jump_result[1] and self.active_route is not None:
                     self.crossed_segments.add((self.active_route.id, self.wp_idx))
+                    # Advance past any pre-gap waypoints now behind Dog along the route.
+                    wps = self.active_route.waypoints
+                    while self.wp_idx < len(wps) - 1:
+                        cx, cy = wps[self.wp_idx]
+                        nx, ny = wps[self.wp_idx + 1]
+                        seg_dx, seg_dy = nx - cx, ny - cy
+                        if (seg_dx * (dx - cx) + seg_dy * (dy - cy)) > 0.0:
+                            self.crossed_segments.add((self.active_route.id, self.wp_idx))
+                            self.wp_idx += 1
+                        else:
+                            break
                     self.state = MissionState.FOLLOW_ROUTE
                 else:
                     if self.active_route is not None:
@@ -343,6 +363,8 @@ class MissionManagerNode(Node):
         survey_dwell = float(self.declare_parameter("survey_dwell_s", 1.5).value)
         scout_dwell = float(self.declare_parameter("scout_dwell_s", 4.5).value)
         width_margin = float(self.declare_parameter("width_margin_m", 0.0).value)
+        max_follow_vx = float(self.declare_parameter("max_follow_vx", 0.55).value)
+        enable_runup = bool(self.declare_parameter("enable_runup", False).value)
 
         if not mission_yaml or not Path(mission_yaml).is_file():
             raise RuntimeError(f"mission_manager: missing mission_yaml '{mission_yaml}'")
@@ -358,6 +380,8 @@ class MissionManagerNode(Node):
             survey_dwell_s=survey_dwell,
             scout_dwell_s=scout_dwell,
             width_margin_m=width_margin,
+            max_follow_vx=max_follow_vx,
+            enable_runup=enable_runup,
         )
 
         self._cb_group = ReentrantCallbackGroup()

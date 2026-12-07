@@ -124,6 +124,18 @@ def build_env() -> dict[str, str]:
     return env
 
 
+def apply_env_defaults(args: argparse.Namespace, env: dict[str, str]) -> None:
+    """Fill optional pod placement flags from .env.runpod when not set on CLI."""
+    if not getattr(args, "network_volume_id", None):
+        vol_id = env.get("RUNPOD_NETWORK_VOLUME_ID", "").strip()
+        if vol_id:
+            args.network_volume_id = vol_id
+    if not getattr(args, "data_center_id", None):
+        dc_id = env.get("RUNPOD_DATA_CENTER_ID", "").strip()
+        if dc_id:
+            args.data_center_id = dc_id
+
+
 def parse_semver(text: str) -> tuple[int, int, int] | None:
     m = re.search(r"(\d+)\.(\d+)\.(\d+)", text)
     if not m:
@@ -620,6 +632,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         raise SystemExit(f"Error: --init-checkpoint not found: {args.init_checkpoint}")
 
     env = build_env()
+    apply_env_defaults(args, env)
     batch_id = args.batch_id or datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     pod_name = args.pod_name or f"dogbird-{batch_id}"
 
@@ -843,7 +856,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp_run.add_argument("--keep-normalizer", action="store_true")
     sp_run.add_argument("--min-std", type=float, default=0.35)
     sp_run.add_argument("--init-lr", type=float, default=1.0e-3)
-    sp_run.add_argument("--max-crashes", type=int, default=5)
+    sp_run.add_argument("--max-crashes", type=int, default=2)
     sp_run.add_argument("--post-cmd", default=None, help="Optional command inside training/ after job finishes")
     sp_run.add_argument("--queue", default=None, help="YAML/JSON multi-job queue manifest")
     # Pod provisioning arguments

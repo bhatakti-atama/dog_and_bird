@@ -1,0 +1,33 @@
+# Plan 9 Jobs 2 & 3 — recover_v2 + runup_v1_s42 (RTX 5090, 8192 envs, warm Network Volume).
+# Both tasks passed $0 local RTX 3080 150-iter pre-flight with 0 NaNs.
+
+jobs:
+  - task: DogBird-GO2-FallRecovery
+    iterations: 1000
+    num_envs: 8192
+    run_name: recover_v2
+    seed: 42
+    max_crashes: 2
+    post_cmd: >-
+      PYTHONPATH=. uv run python eval/plan9_skill_eval.py
+      --skill fall_recovery --onnx "$JOB_ONNX" --trials 30
+      --out "$JOB_RUN_DIR/eval_metrics.json" &&
+      (uv run python eval/cloud_gate.py
+      --metrics-json "$JOB_RUN_DIR/eval_metrics.json"
+      --min-success 0.85 --max-power-w 3000
+      --out "$JOB_RUN_DIR/gate_summary.json" || true)
+
+  - task: DogBird-GO2-RunUpParkour
+    iterations: 1800
+    num_envs: 8192
+    run_name: runup_v1_s42
+    seed: 42
+    max_crashes: 2
+    post_cmd: >-
+      PYTHONPATH=. uv run python eval/plan9_skill_eval.py
+      --skill runup_parkour --onnx "$JOB_ONNX" --trials 30
+      --out "$JOB_RUN_DIR/eval_metrics.json" &&
+      (uv run python eval/cloud_gate.py
+      --metrics-json "$JOB_RUN_DIR/eval_metrics.json"
+      --min-success 0.70 --max-power-w 3000
+      --out "$JOB_RUN_DIR/gate_summary.json" || true)

@@ -65,3 +65,7 @@ MUJOCO_LOG.TXT
 # --- Exception: review media is kept in git on purpose (user decision, 2026-11-27) ---
 # One folder per feature: docs/media/<date>_<feature>_<commit>/ with a README.
 !docs/media/**
+
+# Local preview show-reel folders
+plan9_stage6_reels/
+plan9_runup_reels/

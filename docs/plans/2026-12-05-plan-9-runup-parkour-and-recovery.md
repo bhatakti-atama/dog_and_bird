@@ -1,6 +1,6 @@
 # Plan 9: Stage 7 — RunPod Volume Setup, Dynamic Running, Run-Up Parkour, Narrow Beams & Fall Recovery
 
-> **Status:** Draft (ready for review & execution via `execute-plan`).
+> **Status:** Complete (2026-12-07) — verified on `plan-9/runup-parkour-recovery` (`145/145` training/visibility + `67/67` ROS 2 tests PASS; Go2 EDU `0.155 m` & Go2 X LiDAR-only `0.374 m` live `mode:=real` PASS; RunPod volume & pod torn down to `$0.00/mo`). See [evidence report](../experiments/2026-12-07-plan-9-stage7-evidence.md) and [lessons](../lessons/2026-12-07-plan-9-runup-parkour-recovery.md).
 
 **Goal:** Provision a temporary 50 GB RunPod Network Volume for the Milestone 2 cloud-training sprint (de-provisioned at the end of Plan 12), add automated **cloud-side Gate CI (`post_cmd`) + multi-seed IQM reporting**, and break the standing-jump physical ceiling by training and deploying three new Go2 skills on RTX 5090 (`4,096–8,192` envs):
 1. **Dynamic rough running + narrow-beam traversal (`run_v1`):** `1.5–2.5 m/s` rough locomotion and `25–30 cm` beam crossing.

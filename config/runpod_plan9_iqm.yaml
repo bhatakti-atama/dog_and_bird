@@ -1,0 +1,37 @@
+# Plan 9 Stage B2 — Multi-Seed IQM Completion Queue (run ONLY after Stage B1 seed 42 passes).
+# Trains seeds 43 & 44 for `DogBird-GO2-RunUpParkour` and aggregates the 3-seed IQM report.
+
+jobs:
+  - task: DogBird-GO2-RunUpParkour
+    iterations: 1800
+    num_envs: 8192
+    run_name: runup_v1_s43
+    seed: 43
+    max_crashes: 2
+    post_cmd: >-
+      PYTHONPATH=. uv run python eval/plan9_skill_eval.py
+      --skill runup_parkour --onnx "$JOB_ONNX" --trials 30
+      --out "$JOB_RUN_DIR/eval_metrics.json" &&
+      uv run python eval/cloud_gate.py
+      --metrics-json "$JOB_RUN_DIR/eval_metrics.json"
+      --min-success 0.70 --max-power-w 3000
+      --out "$JOB_RUN_DIR/gate_summary.json"
+
+  - task: DogBird-GO2-RunUpParkour
+    iterations: 1800
+    num_envs: 8192
+    run_name: runup_v1_s44
+    seed: 44
+    max_crashes: 2
+    post_cmd: >-
+      PYTHONPATH=. uv run python eval/plan9_skill_eval.py
+      --skill runup_parkour --onnx "$JOB_ONNX" --trials 30
+      --out "$JOB_RUN_DIR/eval_metrics.json" &&
+      uv run python eval/cloud_gate.py
+      --metrics-json "$JOB_RUN_DIR/eval_metrics.json"
+      --min-success 0.70 --max-power-w 3000
+      --out "$JOB_RUN_DIR/gate_summary.json" &&
+      uv run python eval/cloud_gate.py
+      --aggregate "$DOGBIRD_DATA/logs/rsl_rl/go2_runup_parkour/runup_v1_s*/gate_summary.json"
+      --min-iqm 0.75 --max-power-w 3000
+      --out "$DOGBIRD_DATA/logs/rsl_rl/go2_runup_parkour/runup_v1_iqm_report.json"

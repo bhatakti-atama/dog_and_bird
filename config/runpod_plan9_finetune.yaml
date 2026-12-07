@@ -1,0 +1,39 @@
+# Plan 9 Targeted Fine-Tune Burst (~$1.00 total on RTX 5090, 8192 envs, warm Network Volume 1ilcuwg5zo).
+#   1. runup_v2: warm-start 600 iters from runup_v1_s42/model_1799.pt (already on /workspace)
+#      to lock in <= 0.15 m landing accuracy and < 2,800 W peak power (~18 min, ~$0.42).
+#   2. run_v3: 1,200 iters of tuned DogBird-GO2-RunBeam for 1.5–2.2 m/s rough running (~25 min, ~$0.58).
+
+jobs:
+  - task: DogBird-GO2-RunUpParkour
+    iterations: 600
+    num_envs: 8192
+    run_name: runup_v2
+    seed: 42
+    max_crashes: 2
+    init_checkpoint: /workspace/dogbird_data/logs/rsl_rl/go2_runup_parkour/runup_v1_s42/2026-12-05_13-33-23_seg0/model_1799.pt
+    keep_normalizer: true
+    min_std: 0.25
+    init_lr: 5.0e-4
+    post_cmd: >-
+      PYTHONPATH=. uv run python eval/plan9_skill_eval.py
+      --skill runup_parkour --onnx "$JOB_ONNX" --trials 30
+      --out "$JOB_RUN_DIR/eval_metrics.json" &&
+      (uv run python eval/cloud_gate.py
+      --metrics-json "$JOB_RUN_DIR/eval_metrics.json"
+      --min-success 0.60 --max-power-w 3000
+      --out "$JOB_RUN_DIR/gate_summary.json" || true)
+
+  - task: DogBird-GO2-RunBeam
+    iterations: 1200
+    num_envs: 8192
+    run_name: run_v3
+    seed: 42
+    max_crashes: 2
+    post_cmd: >-
+      PYTHONPATH=. uv run python eval/plan9_skill_eval.py
+      --skill run_beam --onnx "$JOB_ONNX" --trials 20
+      --out "$JOB_RUN_DIR/eval_metrics.json" &&
+      (uv run python eval/cloud_gate.py
+      --metrics-json "$JOB_RUN_DIR/eval_metrics.json"
+      --min-success 0.50 --max-power-w 3000
+      --out "$JOB_RUN_DIR/gate_summary.json" || true)

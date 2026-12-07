@@ -120,11 +120,11 @@ def test_measures_gap_purely_from_fine_grid_map():
     assert abs(res_b.takeoff_pose[0] - 3.76) <= 0.08
     assert abs(res_b.landing_target[0] - 4.85) <= 0.08
 
-    # 2. Unjumpable wide Gap A (0.80 m, 0.25 m drop, 0.02 m rough) -> REFUSE.
-    gm_a = _make_gap_grid_map(gap_width=0.80, drop=0.25, roughness=0.02)
+    # 2. Unjumpable wide Gap A (1.30 m > 1.00 m run-up max, 0.25 m drop, 0.02 m rough) -> REFUSE.
+    gm_a = _make_gap_grid_map(gap_width=1.30, drop=0.25, roughness=0.02)
     res_a = assess_gap_from_grid_map(gm_a, dog_xy=(3.20, -3.0), jump_yaw=0.0, envelope=env)
     assert res_a.decision == RouteDecision.DECISION_REFUSE, res_a
-    assert abs(res_a.measured_width_m - 0.80) <= 0.06, res_a
+    assert abs(res_a.measured_width_m - 1.30) <= 0.06, res_a
     assert res_a.takeoff_pose is None
 
 

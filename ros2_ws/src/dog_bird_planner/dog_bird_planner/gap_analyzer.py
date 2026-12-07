@@ -22,6 +22,9 @@ class GapAssessment:
     reason: str
     takeoff_pose: tuple[float, float, float, float] | None  # (x, y, z, yaw)
     landing_target: tuple[float, float, float, float] | None  # (x, y, z, yaw)
+    runway_length_m: float = 0.0
+    hurdle_height_m: float = 0.0
+    use_runup: bool = False
 
 
 class GridMapAccessor:
@@ -80,15 +83,18 @@ def assess_gap_from_grid_map(
     jump_yaw: float,
     envelope: JumpEnvelope,
     *,
+    coarse_map: GridMap | None = None,
     scan_max_u: float = 2.6,
     takeoff_standoff_m: float = 0.24,
     landing_offset_m: float = 0.40,
     min_foothold_score: float = 0.45,
     max_mean_var: float = 0.025,
     width_margin_m: float = 0.0,
+    allow_runup: bool = True,
 ) -> GapAssessment:
     """Measure gap geometry & foothold quality purely from a fine GridMap and decide JUMP vs REFUSE."""
     acc = GridMapAccessor(grid_map)
+    coarse_acc = GridMapAccessor(coarse_map) if coarse_map is not None else None
     if not acc.valid:
         return GapAssessment(0.0, 0.0, 0.0, 0.0, RouteDecision.DECISION_REFUSE, "Invalid or empty GridMap", None, None)
 
@@ -128,7 +134,7 @@ def assess_gap_from_grid_map(
             if ok:
                 if z_near - 0.09 <= z <= z_near + 0.10:
                     near_ok += 1
-                if z_near - 0.48 <= z <= z_near + 0.15:
+                if z_near - 0.48 <= z <= z_near + 0.22:
                     far_ok += 1
                 if z >= z_near + 0.11:
                     up_ok += 1
@@ -172,12 +178,13 @@ def assess_gap_from_grid_map(
                     break
             if has_pit:
                 break
-        if measured_width < 0.08 or (not has_pit and measured_width <= 0.16):
+        if measured_width < 0.08 or (not has_pit and measured_width <= 0.26):
             measured_width = 0.0
     else:
         far_edge_idx: int | None = None
-        for i in range(near_edge_idx + 1, len(us) - min_run + 1):
-            if all(slice_is_far[i : i + min_run]):
+        win = min_run + 1
+        for i in range(near_edge_idx + 1, len(us) - win + 1):
+            if slice_is_far[i] and sum(slice_is_far[i : i + win]) >= (min_run - 1):
                 far_edge_idx = i
                 break
         if far_edge_idx is None:
@@ -194,8 +201,23 @@ def assess_gap_from_grid_map(
         u_far = us[far_edge_idx] - 0.5 * step
         measured_width = max(0.0, u_far - u_near)
 
+    # 2b. Measure optional far-side occluder hurdle height right at u_far (median-filtered against stereo noise).
+    lip_zs: list[float] = []
+    u_lip = u_far
+    while u_lip <= u_far + 0.22 + 1e-6:
+        for v in (-0.15, 0.0, 0.15):
+            ok_l, zl, _ = acc.lookup(*_to_world(dog_xy, jump_yaw, u_lip, v))
+            if ok_l:
+                lip_zs.append(zl)
+        u_lip += step
+    prelim_hurdle = (
+        max(0.0, statistics.median(lip_zs) - z_near)
+        if (len(lip_zs) >= 6 and not is_step_up)
+        else 0.0
+    )
+
     # 3. Evaluate candidate 0.70 m x 0.70 m foothold patches across lateral offsets v_cand.
-    eff_landing_offset = 0.42 if is_step_up else landing_offset_m
+    eff_landing_offset = 0.42 if is_step_up else (landing_offset_m + (0.45 if prelim_hurdle > 0.06 else 0.0))
     eff_standoff = 0.42 if is_step_up else takeoff_standoff_m
     u_land_center = u_far + eff_landing_offset
     best_cand: tuple[float, float, float, float, float] | None = None  # (score, -|v|, v_cand, z_land, rough)
@@ -254,10 +276,66 @@ def assess_gap_from_grid_map(
     _, foothold_score, v_best, z_land, roughness = best_cand
     measured_drop = z_near - z_land
 
-    # 4. Compare against measured 3D envelope & foothold threshold.
-    ok_env, env_reason = envelope.is_jumpable(
-        measured_width, measured_drop, roughness, width_margin_m=width_margin_m
-    )
+    # 3b. Measure available unobstructed approach runway behind u_near (for run-up parkour dispatch).
+    # Fall back to Bird's real surveyed coarse_map when the gap-anchored fine map does not extend 2.5 m behind u_near.
+    runway_length = 0.0
+    u_back = u_near - step
+    while u_back >= u_near - 3.0 - 1e-6:
+        ok_cnt = 0
+        for v in v_samples:
+            wx, wy = _to_world(dog_xy, jump_yaw, u_back, v_best + v)
+            ok_r, zr, _ = acc.lookup(wx, wy)
+            if not ok_r and coarse_acc is not None and coarse_acc.valid:
+                ok_r, zr, _ = coarse_acc.lookup(wx, wy)
+            if ok_r and (z_near - 0.12 <= zr <= z_near + 0.12):
+                ok_cnt += 1
+        if ok_cnt >= 0.5 * len(v_samples):
+            runway_length = u_near - u_back
+            u_back -= step
+        else:
+            break
+
+    # 3c. Measure optional far-side occluder hurdle height right at u_far (median-filtered against stereo noise).
+    lip_zs: list[float] = []
+    u_lip = u_far
+    while u_lip <= u_far + 0.22 + 1e-6:
+        for v in (-0.15, 0.0, 0.15):
+            ok_l, zl, _ = acc.lookup(*_to_world(dog_xy, jump_yaw, u_lip, v_best + v))
+            if ok_l:
+                lip_zs.append(zl)
+        u_lip += step
+    hurdle_height = 0.0
+    if len(lip_zs) >= 6 and not is_step_up:
+        lip_top = statistics.median(lip_zs)
+        ref_z = max(z_near, z_land)
+        hurdle_height = max(0.0, lip_top - ref_z)
+
+    # 4. Compare against standing envelope first; fall back to dynamic run-up envelope if runway >= 1.6 m.
+    use_runup = False
+    ok_env = False
+    env_reason = ""
+    if hurdle_height <= 0.06:
+        ok_env, env_reason = envelope.is_jumpable(
+            measured_width, measured_drop, roughness, width_margin_m=width_margin_m
+        )
+    else:
+        env_reason = f"Hurdle height {hurdle_height:.2f} m > 0.06 m exceeds standing jump clearance"
+    if not ok_env and allow_runup:
+        ok_ru, ru_reason = envelope.can_runup_jump(
+            measured_width,
+            measured_drop,
+            roughness,
+            runway_length,
+            hurdle_m=hurdle_height,
+            width_margin_m=width_margin_m,
+        )
+        if ok_ru:
+            ok_env = True
+            use_runup = True
+            env_reason = ru_reason
+        elif not env_reason:
+            env_reason = ru_reason
+
     if not ok_env:
         return GapAssessment(
             measured_width,
@@ -268,6 +346,9 @@ def assess_gap_from_grid_map(
             env_reason,
             None,
             None,
+            runway_length_m=runway_length,
+            hurdle_height_m=hurdle_height,
+            use_runup=False,
         )
     if foothold_score < min_foothold_score:
         return GapAssessment(
@@ -279,10 +360,18 @@ def assess_gap_from_grid_map(
             f"Foothold score {foothold_score:.2f} < min {min_foothold_score:.2f}",
             None,
             None,
+            runway_length_m=runway_length,
+            hurdle_height_m=hurdle_height,
+            use_runup=False,
         )
 
-    to_u = u_near - eff_standoff
-    land_u = u_land_center
+    if use_runup:
+        runup_standoff = min(2.20, max(1.6, runway_length - 0.25))
+        to_u = u_near - runup_standoff
+        land_u = u_far + 0.55
+    else:
+        to_u = u_near - eff_standoff
+        land_u = u_land_center
     to_x, to_y = _to_world(dog_xy, jump_yaw, to_u, v_best)
     la_x, la_y = _to_world(dog_xy, jump_yaw, land_u, v_best)
     return GapAssessment(
@@ -294,4 +383,7 @@ def assess_gap_from_grid_map(
         reason=env_reason,
         takeoff_pose=(to_x, to_y, z_near, jump_yaw),
         landing_target=(la_x, la_y, z_land, jump_yaw),
+        runway_length_m=runway_length,
+        hurdle_height_m=hurdle_height,
+        use_runup=use_runup,
     )

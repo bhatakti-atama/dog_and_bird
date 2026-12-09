@@ -39,7 +39,8 @@ wandb/
 # Exported ONNX policies are NOT ignored: the deployed policy is the only link between
 # training and ROS, so it may be committed deliberately once small and final.
 
-# --- Recordings and media (belong under $DOGBIRD_DATA) ---
+# --- Recordings and generated media (kept locally under media/, never in git) ---
+media/
 *.mp4
 *.avi
 *.mkv
@@ -47,7 +48,6 @@ wandb/
 *.mcap
 *.bag
 rosbag2_*/
-showcase_reels/
 MUJOCO_LOG.TXT
 
 # --- Local settings, secrets, agent scratch ---
@@ -65,7 +65,3 @@ MUJOCO_LOG.TXT
 # --- Exception: review media is kept in git on purpose (user decision, 2026-11-27) ---
 # One folder per feature: docs/media/<date>_<feature>_<commit>/ with a README.
 !docs/media/**
-
-# Local preview show-reel folders
-plan9_stage6_reels/
-plan9_runup_reels/

@@ -35,7 +35,7 @@ from std_msgs.msg import String
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_DOGBIRD_DATA = Path(os.environ.get("DOGBIRD_DATA", os.path.expanduser("~/dogbird_data")))
-DEFAULT_OUT_DIR = DEFAULT_DOGBIRD_DATA / "videos/showcase_reels"
+DEFAULT_OUT_DIR = REPO_ROOT / "media/showcase_reels"
 TRAINING_PYTHON = REPO_ROOT / "training/.venv/bin/python"
 RENDER_SCRIPT = REPO_ROOT / "training/scripts/render_showcase_reels.py"
 SCENE_XML = REPO_ROOT / "ros2_ws/src/dog_bird_sim/scenes/stage4_mission_canyon.xml"

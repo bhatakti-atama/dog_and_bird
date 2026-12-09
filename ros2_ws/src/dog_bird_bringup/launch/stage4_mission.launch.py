@@ -65,6 +65,7 @@ def generate_launch_description() -> LaunchDescription:
     jump_policy = LaunchConfiguration("jump_policy")
     stepup_policy = LaunchConfiguration("stepup_policy")
     runup_policy = LaunchConfiguration("runup_policy")
+    runup_stepup_policy = LaunchConfiguration("runup_stepup_policy")
     recovery_policy = LaunchConfiguration("recovery_policy")
 
     is_real = IfCondition(PythonExpression(["'", mode, "' == 'real'"]))
@@ -93,6 +94,7 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument("jump_policy", default_value=default_jump_onnx),
         DeclareLaunchArgument("stepup_policy", default_value=""),
         DeclareLaunchArgument("runup_policy", default_value=""),
+        DeclareLaunchArgument("runup_stepup_policy", default_value=""),
         DeclareLaunchArgument("recovery_policy", default_value=""),
 
         Node(
@@ -107,6 +109,7 @@ def generate_launch_description() -> LaunchDescription:
                 "jump_onnx": jump_policy,
                 "stepup_onnx": stepup_policy,
                 "runup_onnx": runup_policy,
+                "runup_stepup_onnx": runup_stepup_policy,
                 "recovery_onnx": recovery_policy,
                 "enable_rendering": enable_rendering,
                 "enable_dog_depth": enable_dog_depth,

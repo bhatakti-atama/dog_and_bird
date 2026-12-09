@@ -107,6 +107,8 @@ class JumpCommand(CommandTerm):
         """True if any trunk/knee contact occurred this episode (keeps jump_success strict even in soft-contact training)."""
         self.freeze_dz = torch.zeros(n, device=dev)
         """Per-episode static vertical freeze-offset (m) for calibrated fused-map synthesis."""
+        self.freeze_dx_u = torch.full((n,), 0.5, device=dev)
+        """Per-episode uniform [0, 1] draw for longitudinal height-map edge-shift DR."""
         self.metrics["jump_success"] = torch.zeros(n, device=dev)
         self.metrics["landed"] = torch.zeros(n, device=dev)
         self.metrics["peak_height"] = torch.zeros(n, device=dev)
@@ -182,6 +184,7 @@ class JumpCommand(CommandTerm):
         self.progress_delta[env_ids] = 0.0
         self.had_failure_contact[env_ids] = False
         self.freeze_dz[env_ids] = torch.randn(n, device=dev)
+        self.freeze_dx_u[env_ids] = torch.rand(n, device=dev)
         # Invalidate cached synthesized map so consecutive env.reset() calls never reuse pre-reset obs.
         if hasattr(self._env, "_dogbird_map_synth_cache"):
             self._env._dogbird_map_synth_cache = None
@@ -286,6 +289,7 @@ def _compute_synthesized_map(
     command_name: str,
     calibration_path: str | None = None,
     ray_z_offset: float = 0.0,
+    edge_shift_x_range: tuple[float, float] = (0.0, 0.0),
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Compute (hgrid, unc) once per env step so both obs terms share the same noise/holes."""
     cache = getattr(env, "_dogbird_map_synth_cache", None)
@@ -315,6 +319,11 @@ def _compute_synthesized_map(
     near_edge_x = env.scene.env_origins[:, 0] + term.cfg.spawn_before_edge
     far_edge_x = term.far_edge_w[:, 0]
 
+    shift_x: torch.Tensor | None = None
+    if edge_shift_x_range[0] != 0.0 or edge_shift_x_range[1] != 0.0:
+        lo, hi = edge_shift_x_range
+        shift_x = lo + (hi - lo) * term.freeze_dx_u
+
     hgrid, unc = apply_fused_map_synthesis(
         distances=distances,
         ray_world_x=ray_x,
@@ -323,6 +332,7 @@ def _compute_synthesized_map(
         cfg=cfg,
         max_distance=max_dist,
         freeze_dz=term.freeze_dz * cfg.freeze_pose_z_std_m,
+        edge_shift_x_m=shift_x,
     )
     env._dogbird_map_synth_cache = {"step": step, "sensor": sensor_name, "hgrid": hgrid, "unc": unc}
     return hgrid, unc
@@ -348,9 +358,17 @@ def synthesized_height_grid(
     command_name: str = "jump",
     calibration_path: str | None = None,
     ray_z_offset: float = 0.0,
+    edge_shift_x_range: tuple[float, float] = (0.0, 0.0),
 ) -> torch.Tensor:
-    """Plan 5/8 actor height grid with calibrated Dog/Bird noise, cliff smearing, and holes."""
-    return _compute_synthesized_map(env, sensor_name, command_name, calibration_path, ray_z_offset=ray_z_offset)[0]
+    """Plan 5/8/10a actor height grid with calibrated Dog/Bird noise, cliff smearing, edge-shift DR, and holes."""
+    return _compute_synthesized_map(
+        env,
+        sensor_name,
+        command_name,
+        calibration_path,
+        ray_z_offset=ray_z_offset,
+        edge_shift_x_range=edge_shift_x_range,
+    )[0]
 
 
 def synthesized_height_uncertainty(
@@ -359,9 +377,17 @@ def synthesized_height_uncertainty(
     command_name: str = "jump",
     calibration_path: str | None = None,
     ray_z_offset: float = 0.0,
+    edge_shift_x_range: tuple[float, float] = (0.0, 0.0),
 ) -> torch.Tensor:
-    """Plan 5/8 actor height uncertainty matching PolicyRunner: clamp(sigma, 0, 1) / 1.0 unknown."""
-    return _compute_synthesized_map(env, sensor_name, command_name, calibration_path, ray_z_offset=ray_z_offset)[1]
+    """Plan 5/8/10a actor height uncertainty matching PolicyRunner: clamp(sigma, 0, 1) / 1.0 unknown."""
+    return _compute_synthesized_map(
+        env,
+        sensor_name,
+        command_name,
+        calibration_path,
+        ray_z_offset=ray_z_offset,
+        edge_shift_x_range=edge_shift_x_range,
+    )[1]
 
 
 def gap_geometry(env: ManagerBasedRlEnv, command_name: str) -> torch.Tensor:
@@ -672,3 +698,86 @@ def mechanical_power_excess(
     qd = robot.data.joint_vel
     power_w = (tau * qd).abs().sum(dim=-1)
     return torch.clamp(power_w - limit_w, min=0.0) * 1.0e-3
+
+
+def base_height_l2(
+    env: ManagerBasedRlEnv,
+    target_height: float = 0.33,
+    asset_name: str = "robot",
+    crouch_mult: float = 2.5,
+) -> torch.Tensor:
+    """Squared height error relative to env origin z + target_height (extra penalty for crouching below target)."""
+    robot = env.scene[asset_name]
+    rel_z = robot.data.root_link_pos_w[:, 2] - env.scene.env_origins[:, 2]
+    err = rel_z - target_height
+    scale = torch.where(err < 0.0, crouch_mult, 1.0)
+    return scale * (err ** 2)
+
+
+def approach_base_height_l2(
+    env: ManagerBasedRlEnv,
+    command_name: str = "jump",
+    target_height: float = 0.33,
+    edge_clearance_m: float = 0.45,
+    crouch_mult: float = 3.0,
+) -> torch.Tensor:
+    """Enforce upright running height during the run-up approach (> edge_clearance_m before cliff), off during leap."""
+    term: JumpCommand = env.command_manager.get_term(command_name)
+    pos_w = term.robot.data.root_link_pos_w
+    near_edge_x = env.scene.env_origins[:, 0] + term.cfg.spawn_before_edge
+    in_approach = (~term.landed) & (pos_w[:, 0] < near_edge_x - edge_clearance_m)
+    rel_z = pos_w[:, 2] - env.scene.env_origins[:, 2]
+    err = rel_z - target_height
+    scale = torch.where(err < 0.0, crouch_mult, 1.0)
+    return in_approach.float() * scale * (err ** 2)
+
+
+def approach_upright_pose(
+    env: ManagerBasedRlEnv,
+    command_name: str = "jump",
+    target_height: float = 0.33,
+    edge_clearance_m: float = 0.45,
+    height_std: float = 0.05,
+    tilt_std: float = 0.15,
+) -> torch.Tensor:
+    """Positive reward for running tall (z ≈ 0.33 m) and flat (minimal roll/pitch wobble) during the approach."""
+    term: JumpCommand = env.command_manager.get_term(command_name)
+    data = term.robot.data
+    pos_w = data.root_link_pos_w
+    near_edge_x = env.scene.env_origins[:, 0] + term.cfg.spawn_before_edge
+    in_approach = (~term.landed) & (pos_w[:, 0] < near_edge_x - edge_clearance_m)
+    rel_z = pos_w[:, 2] - env.scene.env_origins[:, 2]
+    h_term = torch.exp(-((rel_z - target_height) / height_std) ** 2)
+    tilt_sq = data.projected_gravity_b[:, 0] ** 2 + data.projected_gravity_b[:, 1] ** 2
+    t_term = torch.exp(-tilt_sq / (tilt_std ** 2))
+    return in_approach.float() * h_term * t_term
+
+
+def approach_flat_orientation_l2(
+    env: ManagerBasedRlEnv,
+    command_name: str = "jump",
+    edge_clearance_m: float = 0.45,
+) -> torch.Tensor:
+    """Strongly penalize roll/pitch tilt (e.g. nose-up wheelie) during the run-up approach."""
+    term: JumpCommand = env.command_manager.get_term(command_name)
+    data = term.robot.data
+    pos_w = data.root_link_pos_w
+    near_edge_x = env.scene.env_origins[:, 0] + term.cfg.spawn_before_edge
+    in_approach = (~term.landed) & (pos_w[:, 0] < near_edge_x - edge_clearance_m)
+    tilt_sq = data.projected_gravity_b[:, 0] ** 2 + data.projected_gravity_b[:, 1] ** 2
+    return in_approach.float() * tilt_sq
+
+
+def crouch_in_approach(
+    env: ManagerBasedRlEnv,
+    command_name: str = "jump",
+    min_height_m: float = 0.24,
+    edge_clearance_m: float = 0.55,
+) -> torch.Tensor:
+    """Hard termination if Go2 crouches below min_height_m during the run-up approach (> edge_clearance_m before edge)."""
+    term: JumpCommand = env.command_manager.get_term(command_name)
+    pos_w = term.robot.data.root_link_pos_w
+    near_edge_x = env.scene.env_origins[:, 0] + term.cfg.spawn_before_edge
+    in_approach = (term.go > 0.5) & (~term.landed) & (pos_w[:, 0] < near_edge_x - edge_clearance_m)
+    rel_z = pos_w[:, 2] - env.scene.env_origins[:, 2]
+    return in_approach & (rel_z < min_height_m)

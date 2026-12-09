@@ -1,0 +1,25 @@
+# Plan 10a Clean Upright Run-Up Specialists (RunPod 4,096-env burst)
+# Hard anti-crouch termination (base_z < 0.24 m during approach), strong upright/flat posture rewards,
+# hip_neutral alignment, and mirror_loss_coeff=0.25 (eliminates crouch & unstable frog-hopping).
+#
+# Job 1: runup_clean_hurdle_v1 (100% of envs on 0.45-1.15 m gaps + 0.14 m occluder hurdles)
+# Job 2: runup_clean_stepup_v1 (100% of envs on +0.20..+0.42 m rough ledges)
+
+jobs:
+  - task: DogBird-GO2-RunUpHurdle
+    iterations: 2600
+    num_envs: 4096
+    run_name: runup_clean_hurdle_v1
+    seed: 42
+    max_crashes: 10
+    post_cmd: >
+      echo "Finished runup_clean_hurdle_v1: ONNX=$JOB_ONNX CKPT=$JOB_CHECKPOINT"
+
+  - task: DogBird-GO2-RunUpStepUp
+    iterations: 2200
+    num_envs: 4096
+    run_name: runup_clean_stepup_v1
+    seed: 42
+    max_crashes: 10
+    post_cmd: >
+      echo "Finished runup_clean_stepup_v1: ONNX=$JOB_ONNX CKPT=$JOB_CHECKPOINT"

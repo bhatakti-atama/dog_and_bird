@@ -62,7 +62,8 @@ class PolicyRunner {
       const std::string& jump_onnx,
       const std::string& stepup_onnx = "",
       const std::string& runup_onnx = "",
-      const std::string& recovery_onnx = "");
+      const std::string& recovery_onnx = "",
+      const std::string& runup_stepup_onnx = "");
 
   /// Enable or disable automatic fall-recovery hysteresis monitoring (enabled automatically when recovery_onnx is loaded).
   void set_fall_recovery_enabled(bool enabled) { fall_recovery_enabled_ = enabled; }
@@ -84,6 +85,15 @@ class PolicyRunner {
 
   /// Trigger a standing jump (enters JUMP_HOLD with zeroed last_action, then JUMP_GO after hold_time_s).
   void trigger_jump(const JumpTarget& target);
+
+  /// 0.40 s (20 steps @ 50 Hz) nominal upright stand-up transition before run-up JUMP_HOLD.
+  static constexpr int kRunupStandupSteps = 20;
+  void begin_pre_runup_standup();
+  bool advance_pre_runup_standup();
+  int runup_standup_steps_remaining() const { return runup_standup_steps_remaining_; }
+  const std::array<double, 12>& q_target_jnt() const { return q_target_jnt_; }
+  const std::array<double, 12>& default_jnt_pos() const { return default_jnt_pos_; }
+  const std::array<double, 12>& last_action() const { return last_action_; }
 
   /// Return to IDLE / WALK mode.
   void set_mode(DogMode mode);
@@ -130,14 +140,19 @@ class PolicyRunner {
   std::unique_ptr<Ort::Session> jump_session_;
   std::unique_ptr<Ort::Session> stepup_session_;
   std::unique_ptr<Ort::Session> runup_session_;
+  std::unique_ptr<Ort::Session> runup_stepup_session_;
   std::unique_ptr<Ort::Session> recovery_session_;
   std::string walk_in_name_, walk_out_name_;
   std::string jump_in_name_, jump_out_name_;
   std::string stepup_in_name_, stepup_out_name_;
   std::string runup_in_name_, runup_out_name_;
+  std::string runup_stepup_in_name_, runup_stepup_out_name_;
   std::string recovery_in_name_, recovery_out_name_;
   bool use_stepup_session_{false};
   bool use_runup_session_{false};
+  bool use_runup_stepup_session_{false};
+  bool jump_session_selected_{false};
+  int runup_standup_steps_remaining_{0};
   bool fall_recovery_enabled_{false};
   double fall_detect_s_{0.0};
   double recovery_upright_s_{0.0};

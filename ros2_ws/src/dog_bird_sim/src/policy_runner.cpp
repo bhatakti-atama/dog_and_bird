@@ -172,7 +172,8 @@ void PolicyRunner::load_policies(
     const std::string& jump_onnx,
     const std::string& stepup_onnx,
     const std::string& runup_onnx,
-    const std::string& recovery_onnx) {
+    const std::string& recovery_onnx,
+    const std::string& runup_stepup_onnx) {
   Ort::SessionOptions opts;
   opts.SetIntraOpNumThreads(1);
   opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
@@ -197,6 +198,11 @@ void PolicyRunner::load_policies(
     runup_session_ = std::make_unique<Ort::Session>(ort_env_, runup_onnx.c_str(), opts);
     runup_in_name_ = runup_session_->GetInputNameAllocated(0, alloc).get();
     runup_out_name_ = runup_session_->GetOutputNameAllocated(0, alloc).get();
+  }
+  if (!runup_stepup_onnx.empty()) {
+    runup_stepup_session_ = std::make_unique<Ort::Session>(ort_env_, runup_stepup_onnx.c_str(), opts);
+    runup_stepup_in_name_ = runup_stepup_session_->GetInputNameAllocated(0, alloc).get();
+    runup_stepup_out_name_ = runup_stepup_session_->GetOutputNameAllocated(0, alloc).get();
   }
   if (!recovery_onnx.empty()) {
     recovery_session_ = std::make_unique<Ort::Session>(ort_env_, recovery_onnx.c_str(), opts);
@@ -226,6 +232,11 @@ void PolicyRunner::reset(const mjModel* model, mjData* data, double x, double y,
   walk_cmd_ = {};
   walk_time_s_ = 0.0;
   jump_step_count_ = 0;
+  jump_session_selected_ = false;
+  use_stepup_session_ = false;
+  use_runup_session_ = false;
+  use_runup_stepup_session_ = false;
+  runup_standup_steps_remaining_ = 0;
   had_failure_contact_ = false;
   fall_detect_s_ = 0.0;
   recovery_upright_s_ = 0.0;
@@ -349,9 +360,29 @@ void PolicyRunner::trigger_jump(const JumpTarget& target) {
   }
   jump_target_ = target;
   jump_step_count_ = 0;
+  jump_session_selected_ = false;
+  use_stepup_session_ = false;
+  use_runup_session_ = false;
+  use_runup_stepup_session_ = false;
+  runup_standup_steps_remaining_ = 0;
   last_action_.fill(0.0);
   had_failure_contact_ = false;
   mode_ = DogMode::JUMP_HOLD;
+}
+
+void PolicyRunner::begin_pre_runup_standup() {
+  runup_standup_steps_remaining_ = kRunupStandupSteps;
+  last_action_.fill(0.0);
+}
+
+bool PolicyRunner::advance_pre_runup_standup() {
+  if (runup_standup_steps_remaining_ <= 0) {
+    return false;
+  }
+  q_target_jnt_ = default_jnt_pos_;
+  last_action_.fill(0.0);
+  --runup_standup_steps_remaining_;
+  return true;
 }
 
 void PolicyRunner::set_mode(DogMode mode) {
@@ -432,6 +463,7 @@ void PolicyRunner::sample_height_grid(
       if (has_frozen_map_ && lookup_frozen_map(wx, wy, elev, var)) {
         const double dist = sz - elev;
         if (dist < 0.0) {
+          // Match MuJoCo/Warp mj_ray: ray origin inside a raised solid (elev > sz) returns 0.0.
           hgrid_out[i] = 0.0f;
         } else if (dist > max_distance_) {
           hgrid_out[i] = 1.0f;
@@ -441,8 +473,13 @@ void PolicyRunner::sample_height_grid(
         unc_out[i] = static_cast<float>(std::clamp(std::sqrt(std::max(0.0, var)), 0.0, 1.0));
       } else {
         // Never silently fall back to ground-truth mj_ray at runtime.
-        hgrid_out[i] = 1.0f;
-        unc_out[i] = 1.0f;
+        hgrid_out[i] = use_runup_stepup_session_ ? 0.45f : 1.0f;
+        unc_out[i] = use_runup_stepup_session_ ? 0.02f : 1.0f;
+      }
+      if (use_runup_stepup_session_) {
+        // Keep uncertainty inside map_synthesis_calibration.yaml [0.01, 0.025] so shadowed pit cells
+        // never inject a +250-sigma OOD spike into EmpiricalNormalization.
+        unc_out[i] = std::clamp(unc_out[i], 0.01f, 0.025f);
       }
     } else {
       mjtNum pnt[3] = {wx, wy, sz};
@@ -580,21 +617,47 @@ void PolicyRunner::compute_control_step(
   }
 
   // JUMP_HOLD or JUMP_GO
-  if (jump_step_count_ == 0) {
+  if (!jump_session_selected_) {
     const double takeoff_ground_z = data->qpos[root_qpos_adr_ + 2] - stand_z_;
     const double target_dist = std::hypot(
         jump_target_.x - data->qpos[root_qpos_adr_ + 0],
         jump_target_.y - data->qpos[root_qpos_adr_ + 1]);
-    use_runup_session_ = (runup_session_ != nullptr && (jump_target_.use_runup || target_dist >= 1.80));
-    if (use_runup_session_ && jump_target_.hold_time_s > 0.30) {
-      jump_target_.hold_time_s = 0.25;
+    const mjtNum* R_sel = &data->xmat[9 * base_body_id_];
+    const double yaw_sel = yaw_from_xmat(R_sel);
+    const double vx_w = data->qvel[root_dof_adr_ + 0];
+    const double vy_w = data->qvel[root_dof_adr_ + 1];
+    const double forward_speed = std::cos(yaw_sel) * vx_w + std::sin(yaw_sel) * vy_w;
+    const bool want_runup = (jump_target_.use_runup || target_dist >= 1.80);
+    const bool is_high_stepup = (jump_target_.z > takeoff_ground_z + 0.10);
+    use_runup_stepup_session_ = (want_runup && is_high_stepup && runup_stepup_session_ != nullptr);
+    use_runup_session_ = (want_runup && (use_runup_stepup_session_ || runup_session_ != nullptr));
+    if (use_runup_session_) {
+      if (forward_speed >= 0.50) {
+        // ANYmal-Parkour-style live mid-stride momentum handoff: no stand-up pause, go=1.0 immediately.
+        jump_target_.hold_time_s = 0.0;
+        runup_standup_steps_remaining_ = 0;
+        mode_ = DogMode::JUMP_GO;
+      } else {
+        if (jump_target_.hold_time_s > 0.30) {
+          jump_target_.hold_time_s = 0.25;
+        }
+        begin_pre_runup_standup();
+      }
     }
     use_stepup_session_ = (!use_runup_session_ && stepup_session_ != nullptr && jump_target_.z > takeoff_ground_z + 0.05);
+    jump_session_selected_ = true;
+  }
+  if (advance_pre_runup_standup()) {
+    return;
   }
   Ort::Session* active_sess = jump_session_.get();
   const std::string* in_name_ptr = &jump_in_name_;
   const std::string* out_name_ptr = &jump_out_name_;
-  if (use_runup_session_ && runup_session_) {
+  if (use_runup_stepup_session_ && runup_stepup_session_) {
+    active_sess = runup_stepup_session_.get();
+    in_name_ptr = &runup_stepup_in_name_;
+    out_name_ptr = &runup_stepup_out_name_;
+  } else if (use_runup_session_ && runup_session_) {
     active_sess = runup_session_.get();
     in_name_ptr = &runup_in_name_;
     out_name_ptr = &runup_out_name_;

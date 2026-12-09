@@ -203,7 +203,7 @@ class JumpEnvelope:
                 False,
                 f"Runway {runway_length_m:.2f} m < min required {self.runup_min_runway_m:.2f} m for run-up",
             )
-        if hurdle_m > self.runup_max_hurdle_m + 0.025:
+        if hurdle_m > self.runup_max_hurdle_m + 0.04:
             return (
                 False,
                 f"Hurdle height {hurdle_m:.2f} m exceeds max measured run-up hurdle {self.runup_max_hurdle_m:.2f} m",

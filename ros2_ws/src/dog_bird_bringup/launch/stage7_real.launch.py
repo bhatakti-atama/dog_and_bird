@@ -48,8 +48,12 @@ def generate_launch_description() -> LaunchDescription:
     default_envelope = str(repo_root / "config" / "jump_envelope.yaml")
 
     default_walk_onnx = str(
-        dogbird_data / "logs/rsl_rl/go2_run_beam/run_v4/2026-12-07_04-18-58_seg0/policy.onnx"
+        dogbird_data / "logs/rsl_rl/go2_run_beam/run_v5/2026-12-07_17-04-45_seg0/policy.onnx"
     )
+    if not Path(default_walk_onnx).is_file():
+        default_walk_onnx = str(
+            dogbird_data / "logs/rsl_rl/go2_run_beam/run_v4/2026-12-07_04-18-58_seg0/policy.onnx"
+        )
     if not Path(default_walk_onnx).is_file():
         default_walk_onnx = str(
             dogbird_data / "logs/rsl_rl/go2_walk_rough/walk_rough_v2/2026-12-01_01-41-49_seg0/policy.onnx"
@@ -61,10 +65,19 @@ def generate_launch_description() -> LaunchDescription:
         dogbird_data / "logs/rsl_rl/go2_step_up/stepup_v2/2026-12-04_18-19-40_seg0/policy.onnx"
     )
     default_runup_onnx = str(
-        dogbird_data / "logs/rsl_rl/go2_runup_parkour/runup_v2/2026-12-06_15-25-43_seg0/policy.onnx"
+        dogbird_data / "logs/rsl_rl/go2_runup_hurdle/runup_clean_hurdle_v2/2026-12-09_06-44-14_seg0/policy.onnx"
     )
     if not Path(default_runup_onnx).is_file():
+        default_runup_onnx = str(
+            dogbird_data / "logs/rsl_rl/go2_runup_parkour/runup_v2/2026-12-06_15-25-43_seg0/policy.onnx"
+        )
+    if not Path(default_runup_onnx).is_file():
         default_runup_onnx = ""
+    default_runup_stepup_onnx = str(
+        dogbird_data / "logs/rsl_rl/go2_runup_stepup/runup_clean_stepup_v1/2026-12-09_05-26-41_seg4/policy.onnx"
+    )
+    if not Path(default_runup_stepup_onnx).is_file():
+        default_runup_stepup_onnx = ""
     default_recovery_onnx = str(
         dogbird_data / "logs/rsl_rl/go2_fall_recovery/recover_v2/2026-12-05_13-00-51_seg0/policy.onnx"
     )
@@ -90,6 +103,7 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument("jump_policy", default_value=default_jump_onnx),
             DeclareLaunchArgument("stepup_policy", default_value=default_stepup_onnx),
             DeclareLaunchArgument("runup_policy", default_value=default_runup_onnx),
+            DeclareLaunchArgument("runup_stepup_policy", default_value=default_runup_stepup_onnx),
             DeclareLaunchArgument("recovery_policy", default_value=default_recovery_onnx),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(str(bringup_share / "launch" / "stage4_mission.launch.py")),
@@ -111,6 +125,7 @@ def generate_launch_description() -> LaunchDescription:
                     "jump_policy": LaunchConfiguration("jump_policy"),
                     "stepup_policy": LaunchConfiguration("stepup_policy"),
                     "runup_policy": LaunchConfiguration("runup_policy"),
+                    "runup_stepup_policy": LaunchConfiguration("runup_stepup_policy"),
                     "recovery_policy": LaunchConfiguration("recovery_policy"),
                 }.items(),
             ),

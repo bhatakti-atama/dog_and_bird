@@ -541,6 +541,7 @@ class RunUpGapTerrainCfg(SubTerrainCfg):
 
     size: tuple[float, float] = (10.0, 4.0)
     runway_length: float = 4.0
+    spawn_before_edge: float = 2.2
     gap_width_range: tuple[float, float] = (0.50, 1.20)
     delta_z_range: tuple[float, float] = (-0.40, 0.45)
     delta_z_mode: Literal["difficulty", "random"] = "random"
@@ -614,7 +615,7 @@ class RunUpGapTerrainCfg(SubTerrainCfg):
                 _PIT_RGBA,
             )
 
-        origin = np.array([self.runway_length - 2.2, size_y / 2, 0.0])
+        origin = np.array([self.runway_length - self.spawn_before_edge, size_y / 2, 0.0])
         far_edge = {"far_edge": np.array([[x_land, size_y / 2, delta_z]])}
         rgba_fn = _step_up_rgba if delta_z >= 0.0 else _landing_rgba
 

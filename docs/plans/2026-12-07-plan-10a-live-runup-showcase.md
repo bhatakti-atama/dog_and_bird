@@ -1,6 +1,6 @@
 # Plan 10a: Stage 8a — Live `mode:=real` Run-Up Parkour Hardening & 8-Camera Showcase Reels
 
-> **Status:** Approved & Ready to Execute (follows Plan 9; precedes Plan 10b Unified CNN+GRU RMA & Go2 X).
+> **Status:** Complete & Verified (2026-12-09) — Pending user squash-merge approval. See [Stage 8a Evidence Report](../experiments/2026-12-07-plan-10a-stage8a-evidence.md) and [Plan 10a Lessons](../lessons/2026-12-07-plan-10a-live-runup-showcase.md).
 
 **Goal:** Close the ~10 cm real-mode perception/stance gap discovered at the end of Plan 9 using a **3-tier zero-waste escalation ladder** (**Tier 0: `$0` zero-training C++/ROS 2 fixes** → **Tier 1: `$0` local RTX 3080 warm-start** → **Tier 2: optional RunPod RTX 5090**) so Go2 **runs** and executes **live ROS 2 `mode:=real` run-up blind jumps** across the `0.90 m + 0.14 m` occluder hurdle and `+0.38 m` finale ledge on `stage7_runup_canyon.xml`, and capture the **8-camera `1280×720 @ 30 fps` live `mode:=real` running + run-up parkour showcase reels**:
 1. **Tier 0 — Zero-Training Stand-Up Handoff & Takeoff Lock (`$0`, tried first):**

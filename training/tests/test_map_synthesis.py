@@ -120,3 +120,58 @@ def test_rough_task_obs_shape_and_symmetry():
     x = torch.randn(4, 596)
     x[:, 321:596] = torch.rand(4, 275)
     assert torch.allclose(mirror_actor_obs(mirror_actor_obs(x)), x, atol=1e-6)
+
+
+def test_edge_shift_dr_preserves_abi_and_bounds():
+    """±10 cm longitudinal edge-shift DR shifts the 11x25 height grid along x while keeping exact ABI and [0, 1] bounds."""
+    cfg = MapSynthesisCfg(
+        dog_sigma_m=0.0,
+        bird_sigma_m=0.0,
+        cliff_smear_width_m=0.0,
+        cliff_smear_bias_m=0.0,
+        cliff_smear_std_m=0.0,
+        hole_rate_near=0.0,
+        hole_rate_landing=0.0,
+        min_training_hole_rate=0.0,
+        gap_hole_rate=0.0,
+        freeze_pose_z_std_m=0.0,
+        edge_shift_x_range=(-0.10, 0.10),
+    )
+    # Build a clean step cliff on the 11 (y) x 25 (x) grid at 0.10 m spacing: cols 0..12 = 0.32 m, cols 13..24 = 2.32 m (pit)
+    n = 2
+    xs = torch.linspace(-1.2, 1.2, 25)
+    grid_x = xs.repeat(11).unsqueeze(0).expand(n, -1)  # (2, 275)
+    dist = torch.where(grid_x <= 0.05, 0.32, 2.32).to(torch.float32)
+    near_x = torch.zeros(n)
+    far_x = torch.full((n,), 0.9)
+
+    # +0.10 m shift (+1 cell) vs -0.10 m shift (-1 cell)
+    shift = torch.tensor([0.10, -0.10], dtype=torch.float32)
+    hg_shifted, unc_shifted = apply_fused_map_synthesis(
+        dist, grid_x, near_x, far_x, cfg, max_distance=5.0, edge_shift_x_m=shift
+    )
+    assert hg_shifted.shape == (n, 275)
+    assert unc_shifted.shape == (n, 275)
+    assert torch.all((hg_shifted >= 0.0) & (hg_shifted <= 1.0))
+    assert torch.all((unc_shifted >= 0.0) & (unc_shifted <= 1.0))
+
+    # Inspect row 0 across the 25 x-columns: column 12 was near (0.32/5=0.064), column 13 was pit (2.32/5=0.464)
+    row_plus = hg_shifted[0].view(11, 25)[0]
+    row_minus = hg_shifted[1].view(11, 25)[0]
+    # Shifting +0.10 m pulls col 13 (pit) into col 12; shifting -0.10 m pulls col 12 (near) into col 13
+    assert row_plus[12].item() > 0.40
+    assert row_minus[13].item() < 0.10
+
+
+def test_runup_parkour_edge_shift_and_spawn_before_edge():
+    from dogbird_training.tasks.runup_parkour import runup_parkour_env_cfg
+
+    train_cfg = runup_parkour_env_cfg(play=False)
+    play_cfg = runup_parkour_env_cfg(play=True)
+    assert train_cfg.commands["jump"].spawn_before_edge == pytest.approx(2.2, abs=1e-6)
+    assert train_cfg.commands["jump"].takeoff_length == pytest.approx(4.0, abs=1e-6)
+    assert train_cfg.observations["actor"].terms["height_grid"].params["edge_shift_x_range"] == (-0.10, 0.10)
+    assert "edge_shift_x_range" not in play_cfg.observations["actor"].terms["height_grid"].params
+    subs = train_cfg.scene.terrain.terrain_generator.sub_terrains
+    assert all(sub.takeoff_roughness_range[1] >= 0.015 for sub in subs.values())
+

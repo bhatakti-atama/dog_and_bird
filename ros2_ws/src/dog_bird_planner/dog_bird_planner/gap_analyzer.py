@@ -368,7 +368,8 @@ def assess_gap_from_grid_map(
     if use_runup:
         runup_standoff = min(2.20, max(1.6, runway_length - 0.25))
         to_u = u_near - runup_standoff
-        land_u = u_far + 0.55
+        # Stay near trained target_past_edge_range while keeping rear feet clear of the 0.20 m hurdle lip.
+        land_u = u_far + (0.68 if hurdle_height > 0.06 else 0.55)
     else:
         to_u = u_near - eff_standoff
         land_u = u_land_center

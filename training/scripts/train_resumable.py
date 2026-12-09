@@ -107,7 +107,7 @@ def _child_args(task_id: str, args, run_dir: Path, segment: int) -> list[str]:
         task_id,
         f"--env.scene.num-envs={args.num_envs}",
         f"--agent.max-iterations={child_max_iterations(run_dir, args.total_iterations)}",
-        f"--agent.save-interval={SAVE_INTERVAL}",
+        f"--agent.save-interval={args.save_interval}",
         f"--agent.seed={args.seed}",
         f"--agent.experiment-name={exp}",
         f"--agent.run-name=seg{segment}",
@@ -130,6 +130,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--run-name", default=datetime.now().strftime("%Y-%m-%d_%H-%M-%S"))
     parser.add_argument("--max-crashes", type=int, default=5)
+    parser.add_argument("--save-interval", type=int, default=SAVE_INTERVAL)
     parser.add_argument("--init-checkpoint", type=Path, default=None,
                         help="start from another stage's checkpoint (weights only; counters reset)")
     parser.add_argument("--keep-normalizer", action="store_true",

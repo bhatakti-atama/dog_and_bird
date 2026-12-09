@@ -18,7 +18,14 @@ from dogbird_training.sim2sim import CpuJumpRunner
 
 
 def test_plan9_tasks_registered_with_real_go2_limits():
-    for task_id in ("DogBird-GO2-RunBeam", "DogBird-GO2-FallRecovery", "DogBird-GO2-RunUpParkour"):
+    for task_id in (
+        "DogBird-GO2-RunBeam",
+        "DogBird-GO2-FallRecovery",
+        "DogBird-GO2-RunUpParkour",
+        "DogBird-GO2-DynJump",
+        "DogBird-GO2-RunUpHurdle",
+        "DogBird-GO2-RunUpStepUp",
+    ):
         env_cfg = load_env_cfg(task_id, play=True)
         rl_cfg = load_rl_cfg(task_id)
         assert env_cfg is not None and rl_cfg is not None
@@ -28,6 +35,16 @@ def test_plan9_tasks_registered_with_real_go2_limits():
         efforts = sorted(a.effort_limit for a in robot_cfg.articulation.actuators)
         assert max(efforts) <= 45.0 + 1e-6
         assert min(efforts) <= 23.5 + 1e-6
+
+
+def test_dyn_jump_mid_stride_handoff_config():
+    """Verify DogBird-GO2-DynJump spawns mid-stride with forward velocity and zero hold time."""
+    env_cfg = load_env_cfg("DogBird-GO2-DynJump", play=False)
+    vel_range = env_cfg.events["reset_base"].params["velocity_range"]
+    assert vel_range["x"][0] >= 0.75 and vel_range["x"][1] >= 1.8
+    assert env_cfg.commands["jump"].hold_time_range == (0.0, 0.0)
+    assert "moved_before_go" not in env_cfg.terminations
+    assert env_cfg.observations["actor"].terms["height_grid"].params["edge_shift_x_range"] == (-0.10, 0.10)
 
 
 def test_runup_parkour_keeps_596_abi_and_z0_scan_center():

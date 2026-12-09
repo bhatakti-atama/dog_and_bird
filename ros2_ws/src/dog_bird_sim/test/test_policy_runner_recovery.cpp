@@ -61,3 +61,47 @@ TEST(PolicyRunnerRecovery, HysteresisPreventsOscillationOnUnevenRubble) {
   EXPECT_EQ(runner.mode(), DogMode::WALK);
   EXPECT_EQ(runner.recovery_count(), 1);
 }
+
+TEST(PolicyRunnerRunupStandup, HoldsNominalUprightPoseFor400msAndResetsLastAction) {
+  PolicyRunner runner;
+  dog_bird_sim::JumpTarget target;
+  target.x = 5.4;
+  target.y = 0.0;
+  target.z = -0.25;
+  target.yaw = 0.0;
+  target.hold_time_s = 0.8;
+  target.use_runup = true;
+
+  runner.trigger_jump(target);
+  EXPECT_EQ(runner.mode(), DogMode::JUMP_HOLD);
+  runner.begin_pre_runup_standup();
+  EXPECT_EQ(runner.runup_standup_steps_remaining(), PolicyRunner::kRunupStandupSteps);
+
+  // 20 steps * 0.02 s = 0.40 s nominal upright stand-up hold
+  for (int i = 0; i < PolicyRunner::kRunupStandupSteps; ++i) {
+    EXPECT_TRUE(runner.advance_pre_runup_standup());
+    EXPECT_EQ(runner.mode(), DogMode::JUMP_HOLD);
+    for (int j = 0; j < 12; ++j) {
+      EXPECT_DOUBLE_EQ(runner.q_target_jnt()[j], runner.default_jnt_pos()[j]);
+      EXPECT_DOUBLE_EQ(runner.last_action()[j], 0.0);
+    }
+  }
+  EXPECT_EQ(runner.runup_standup_steps_remaining(), 0);
+  EXPECT_FALSE(runner.advance_pre_runup_standup());
+}
+
+TEST(PolicyRunnerRunupStandup, StandingJumpSkipsRunupStandupHold) {
+  PolicyRunner runner;
+  dog_bird_sim::JumpTarget target;
+  target.x = 0.9;
+  target.y = 0.0;
+  target.z = -0.15;
+  target.yaw = 0.0;
+  target.hold_time_s = 0.5;
+  target.use_runup = false;
+
+  runner.trigger_jump(target);
+  EXPECT_EQ(runner.mode(), DogMode::JUMP_HOLD);
+  EXPECT_EQ(runner.runup_standup_steps_remaining(), 0);
+  EXPECT_FALSE(runner.advance_pre_runup_standup());
+}

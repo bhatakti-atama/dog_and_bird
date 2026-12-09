@@ -35,6 +35,7 @@ class MapSynthesisCfg:
     freeze_pose_xy_std_m: float = 0.03
     freeze_pose_z_std_m: float = 0.015
     freeze_pose_yaw_std_rad: float = 0.03
+    edge_shift_x_range: tuple[float, float] = (0.0, 0.0)
 
 
 def load_map_synthesis_cfg(path: Path | str | None = None) -> MapSynthesisCfg:
@@ -45,7 +46,11 @@ def load_map_synthesis_cfg(path: Path | str | None = None) -> MapSynthesisCfg:
     cfg = MapSynthesisCfg()
     for field_name in cfg.__dataclass_fields__:
         if field_name in raw and raw[field_name] is not None:
-            setattr(cfg, field_name, float(raw[field_name]))
+            val = raw[field_name]
+            if field_name == "edge_shift_x_range":
+                setattr(cfg, field_name, (float(val[0]), float(val[1])))
+            else:
+                setattr(cfg, field_name, float(val))
     return cfg
 
 
@@ -58,6 +63,10 @@ def apply_fused_map_synthesis(
     max_distance: float = 5.0,
     freeze_dz: torch.Tensor | None = None,
     generator: torch.Generator | None = None,
+    edge_shift_x_m: torch.Tensor | None = None,
+    grid_ny: int = 11,
+    grid_nx: int = 25,
+    grid_dx: float = 0.10,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Synthesize noisy, cliff-smeared, partially occluded fused height grid + uncertainty.
 
@@ -88,6 +97,35 @@ def apply_fused_map_synthesis(
 
     def _rand(s):
         return torch.rand(s, device=dev, dtype=dtype, generator=generator)
+
+    # Optional longitudinal height-map edge-shift DR (simulates Bird VIO x-drift on frozen maps).
+    shift_x = edge_shift_x_m
+    if shift_x is None and (cfg.edge_shift_x_range[0] != 0.0 or cfg.edge_shift_x_range[1] != 0.0):
+        lo, hi = cfg.edge_shift_x_range
+        shift_x = lo + (hi - lo) * _rand((n,))
+    if shift_x is not None and shape[1] == grid_ny * grid_nx:
+        sx = shift_x.to(device=dev, dtype=dtype).reshape(n, 1, 1)
+        if torch.any(sx != 0.0):
+            dist_2d = dist.reshape(n, grid_ny, grid_nx)
+            rx_2d = rx.reshape(n, grid_ny, grid_nx)
+            base_idx = torch.arange(grid_nx, device=dev, dtype=dtype).view(1, 1, grid_nx)
+            src_pos = (base_idx + sx / grid_dx).clamp(0.0, float(grid_nx - 1))
+            idx0 = torch.floor(src_pos).long()
+            idx1 = (idx0 + 1).clamp(max=grid_nx - 1)
+            frac = src_pos - idx0.to(dtype)
+            idx0_exp = idx0.expand(n, grid_ny, grid_nx)
+            idx1_exp = idx1.expand(n, grid_ny, grid_nx)
+            d0 = torch.gather(dist_2d, 2, idx0_exp)
+            d1 = torch.gather(dist_2d, 2, idx1_exp)
+            valid0 = (d0 >= 0.0) & (d0 < max_distance) & torch.isfinite(d0)
+            valid1 = (d1 >= 0.0) & (d1 < max_distance) & torch.isfinite(d1)
+            both_valid = valid0 & valid1
+            d_interp = (1.0 - frac) * d0 + frac * d1
+            d_near = torch.where(frac < 0.5, d0, d1)
+            dist = torch.where(both_valid, d_interp, d_near).reshape(n, grid_ny * grid_nx)
+            rx0 = torch.gather(rx_2d, 2, idx0_exp)
+            rx1 = torch.gather(rx_2d, 2, idx1_exp)
+            rx = ((1.0 - frac) * rx0 + frac * rx1).reshape(n, grid_ny * grid_nx)
 
     raw_missing = (dist < 0.0) | (dist >= max_distance) | (~torch.isfinite(dist))
 

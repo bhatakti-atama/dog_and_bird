@@ -120,29 +120,34 @@ def run_beam_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
         border_width=2.0,
         curriculum=not play,
         sub_terrains={
-            "rough_0": FallRecoveryTerrainCfg(size=(10.0, 4.0), roughness_range=(0.0, 0.03), rubble_patch_size=(4.0, 2.4)),
-            "rough_1": FallRecoveryTerrainCfg(size=(10.0, 4.0), roughness_range=(0.0, 0.04), rubble_patch_size=(4.0, 2.4)),
-            "rough_2": FallRecoveryTerrainCfg(size=(10.0, 4.0), roughness_range=(0.0, 0.05), rubble_patch_size=(4.0, 2.4)),
-            "rough_3": FallRecoveryTerrainCfg(size=(10.0, 4.0), roughness_range=(0.0, 0.05), rubble_patch_size=(4.0, 2.4)),
+            "rough_0": FallRecoveryTerrainCfg(size=(10.0, 4.0), roughness_range=(0.0, 0.02), rubble_patch_size=(2.4, 2.0)),
+            "rough_1": FallRecoveryTerrainCfg(size=(10.0, 4.0), roughness_range=(0.0, 0.025), rubble_patch_size=(2.4, 2.0)),
+            "rough_2": FallRecoveryTerrainCfg(size=(10.0, 4.0), roughness_range=(0.0, 0.03), rubble_patch_size=(2.4, 2.0)),
+            "rough_3": FallRecoveryTerrainCfg(size=(10.0, 4.0), roughness_range=(0.0, 0.03), rubble_patch_size=(2.4, 2.0)),
         },
     )
     twist_cmd = cfg.commands["twist"]
     assert isinstance(twist_cmd, UniformVelocityCommandCfg)
-    twist_cmd.rel_standing_envs = 0.08
+    twist_cmd.rel_standing_envs = 0.15
     if not play:
-        twist_cmd.ranges.lin_vel_x = (-0.5, 2.2)
+        twist_cmd.ranges.lin_vel_x = (-0.5, 2.0)
         twist_cmd.ranges.lin_vel_y = (-0.5, 0.5)
         twist_cmd.ranges.ang_vel_z = (-1.2, 1.2)
-    # Strongly reward 1.5–2.2 m/s running and relax slow-trot pose/gait constraints.
+    # Strongly reward 1.5–2.0 m/s athletic running while enforcing upright z = 0.33 m stance (no spider-crouch).
     if "track_linear_velocity" in cfg.rewards:
         cfg.rewards["track_linear_velocity"].weight = 6.0
-        cfg.rewards["track_linear_velocity"].params["std"] = 0.7
+        cfg.rewards["track_linear_velocity"].params["std"] = 0.65
     if "pose" in cfg.rewards:
-        cfg.rewards["pose"].weight = 0.15
+        cfg.rewards["pose"].weight = 0.45
     if "action_rate_l2" in cfg.rewards:
         cfg.rewards["action_rate_l2"].weight = -0.015
     if "foot_gait" in cfg.rewards:
-        cfg.rewards["foot_gait"].weight = 0.10
+        cfg.rewards["foot_gait"].weight = 0.15
+    cfg.rewards["base_height_l2"] = RewardTermCfg(
+        func=jump_mdp.base_height_l2,
+        weight=-25.0,
+        params={"target_height": 0.33, "crouch_mult": 2.5},
+    )
     cfg.rewards["power_over_limit"] = RewardTermCfg(
         func=jump_mdp.mechanical_power_excess,
         weight=-5.0,

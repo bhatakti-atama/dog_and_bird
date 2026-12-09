@@ -51,6 +51,7 @@ class MujocoSimNode : public rclcpp::Node {
   std::string jump_onnx_;
   std::string stepup_onnx_;
   std::string runup_onnx_;
+  std::string runup_stepup_onnx_;
   std::string recovery_onnx_;
   double dog_init_x_{2.0};
   double dog_init_y_{2.0};

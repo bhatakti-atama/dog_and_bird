@@ -1,0 +1,18 @@
+# Plan 10a Stage-2 Flat-Torso Hurdle Polish (RunPod RTX 4090, 4,096 envs, ~45 min, ~$0.70)
+# Warm-starts from runup_clean_hurdle_v1/model_2599.pt on network volume kxhrf5n251
+# with approach_flat_orientation=-45.0 (eliminates 21deg nose-up pitch), tilt_std=0.08,
+# and entropy_coef=0.0002 to drive hurdle clearance from 3/10 -> 10/10 strict 0-N.
+
+jobs:
+  - task: DogBird-GO2-RunUpHurdle
+    iterations: 2000
+    num_envs: 4096
+    run_name: runup_clean_hurdle_v2
+    seed: 43
+    init_checkpoint: /workspace/dogbird_data/logs/rsl_rl/go2_runup_hurdle/runup_clean_hurdle_v1/2026-12-09_04-05-15_seg0/model_2599.pt
+    keep_normalizer: true
+    min_std: 0.16
+    init_lr: 3.0e-4
+    max_crashes: 10
+    post_cmd: >
+      echo "Finished runup_clean_hurdle_v2: ONNX=$JOB_ONNX CKPT=$JOB_CHECKPOINT"

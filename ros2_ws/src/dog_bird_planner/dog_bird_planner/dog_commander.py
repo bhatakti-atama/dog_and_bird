@@ -201,6 +201,32 @@ def align_map_z_datum(
     return aligned
 
 
+def compute_runup_backfill_u(takeoff_to_landing_dist_m: float) -> float:
+    """Compute safe max longitudinal backfill offset u (m) behind the cliff edge so coarse cells never smear the pit."""
+    return max(1.30, min(1.50, takeoff_to_landing_dist_m - 1.55))
+
+
+def compute_runup_takeoff_tol(elapsed_walk_s: float) -> float:
+    """Tight run-up takeoff tolerance (0.05 m) so Go2 uses the full 2.20 m runway, relaxing to 0.08 m after 12 s."""
+    return 0.05 if elapsed_walk_s < 12.0 else 0.08
+
+
+def compute_runup_handoff_u(
+    takeoff_to_landing_dist_m: float,
+    est_standoff_m: float = 2.20,
+    trigger_before_edge_m: float = 0.90,
+) -> float:
+    """Compute forward sprint distance (m) before mid-stride handoff to the dynamic jump policy.
+
+    At takeoff_pose (`est_standoff_m` behind near edge), sprinting `handoff_u` places Go2
+    ~`trigger_before_edge_m` (0.90 m) before the near cliff edge at ~1.4 m/s without ever
+    overshooting onto the pit on shorter runways.
+    """
+    desired = max(0.80, est_standoff_m - trigger_before_edge_m)
+    safe_cap = max(0.80, float(takeoff_to_landing_dist_m) - 1.55)
+    return min(desired, safe_cap)
+
+
 def backfill_from_coarse_map(
     fine_map: GridMap,
     coarse_map: GridMap | None,
@@ -291,6 +317,7 @@ class DogCommander(Node):
         self._min_coverage = float(self.declare_parameter("min_coverage", 0.80).value)
         self._max_mean_var = float(self.declare_parameter("max_mean_var", 0.025).value)
         self._require_map_readiness = bool(self.declare_parameter("require_map_readiness", True).value)
+        self._use_momentum_handoff = bool(self.declare_parameter("use_momentum_handoff", False).value)
 
         self._cb_group = ReentrantCallbackGroup()
         self._odom: Odometry | None = None
@@ -380,8 +407,8 @@ class DogCommander(Node):
             time.sleep(0.05)
 
         is_runup = math.hypot(tx - gx, ty - gy) >= 1.80
-        takeoff_dist_tol = 0.12 if is_runup else 0.035
-        takeoff_yaw_tol = 0.08 if is_runup else 0.06
+        takeoff_dist_tol = compute_runup_takeoff_tol(0.0) if is_runup else 0.035
+        takeoff_yaw_tol = 0.06
         walk_timeout_s = 30.0 if is_runup else 20.0
         max_vx_back = -0.55 if is_runup else -0.40
         max_vx_fwd = 0.55 if is_runup else 0.45
@@ -421,8 +448,12 @@ class DogCommander(Node):
             fb.distance_to_takeoff_m = float(dist)
             goal_handle.publish_feedback(fb)
             elapsed_walk = self._sim_now() - t0
-            eff_dist_tol = takeoff_dist_tol if (is_runup or elapsed_walk < 10.0) else 0.10
-            eff_yaw_tol = takeoff_yaw_tol if (is_runup or elapsed_walk < 10.0) else 0.10
+            if is_runup:
+                eff_dist_tol = compute_runup_takeoff_tol(elapsed_walk)
+                eff_yaw_tol = takeoff_yaw_tol if elapsed_walk < 12.0 else 0.08
+            else:
+                eff_dist_tol = takeoff_dist_tol if elapsed_walk < 10.0 else 0.10
+                eff_yaw_tol = takeoff_yaw_tol if elapsed_walk < 10.0 else 0.10
             if dist <= eff_dist_tol and abs(yaw_err) <= eff_yaw_tol:
                 arrived = True
                 break
@@ -451,7 +482,7 @@ class DogCommander(Node):
             self._set_bird_mode("SCOUT_LANDING")
             elapsed = self._sim_now() - t_accum
             if self._fused_map is not None:
-                runup_backfill_u = max(1.30, min(2.05, math.hypot(tx - gx, ty - gy) - 1.40))
+                runup_backfill_u = compute_runup_backfill_u(math.hypot(tx - gx, ty - gy))
                 check_map = (
                     backfill_from_coarse_map(
                         self._fused_map,
@@ -500,7 +531,7 @@ class DogCommander(Node):
         fb.distance_to_takeoff_m = 0.0
         goal_handle.publish_feedback(fb)
         gz = goal.takeoff_pose.pose.position.z
-        runup_backfill_u = max(1.30, min(2.05, math.hypot(tx - p_to.x, ty - p_to.y) - 1.40))
+        runup_backfill_u = compute_runup_backfill_u(math.hypot(tx - p_to.x, ty - p_to.y))
         base_map = (
             backfill_from_coarse_map(
                 self._fused_map,
@@ -515,11 +546,39 @@ class DogCommander(Node):
         frozen = align_map_z_datum(base_map, (p_to.x, p_to.y), gyaw, expected_takeoff_z=gz)
         self._jump_map_pub.publish(frozen)
         time.sleep(0.05)
+
+        if is_runup and self._use_momentum_handoff:
+            # ANYmal-Parkour-style momentum sprint: accelerate upright with the runner policy
+            # and hand off mid-stride ~0.80 m before the near edge (preserving full momentum).
+            handoff_u = compute_runup_handoff_u(math.hypot(tx - p_to.x, ty - p_to.y))
+            cos_g, sin_g = math.cos(gyaw), math.sin(gyaw)
+            t_sprint = self._sim_now()
+            while rclpy.ok() and self._sim_now() - t_sprint < 2.5:
+                p_cur = self._odom.pose.pose.position
+                q_cur = self._odom.pose.pose.orientation
+                cur_yaw = yaw_from_quat(q_cur)
+                u_prog = cos_g * (p_cur.x - p_to.x) + sin_g * (p_cur.y - p_to.y)
+                v_lat = -sin_g * (p_cur.x - p_to.x) + cos_g * (p_cur.y - p_to.y)
+                if u_prog >= handoff_u:
+                    break
+                cmd = Twist()
+                cmd.linear.x = 2.00
+                cmd.linear.y = max(-0.35, min(0.35, -1.5 * v_lat))
+                cmd.angular.z = max(-0.80, min(0.80, 2.0 * wrap_to_pi(gyaw - cur_yaw)))
+                self._cmd_vel_pub.publish(cmd)
+                time.sleep(0.02)
+            p_ho = self._odom.pose.pose.position
+            v_ho = self._odom.twist.twist.linear
+            self.get_logger().info(
+                f"Mid-stride handoff to dyn_jump at ({p_ho.x:.3f}, {p_ho.y:.3f}, {p_ho.z:.3f}) "
+                f"v=({v_ho.x:.2f}, {v_ho.y:.2f}) m/s"
+            )
+
         self._jump_cmd_pub.publish(goal.landing_target)
 
         # Phase 3: Monitor jump execution (up to 6.0 s standing / 8.0 s run-up; require stable upright landing).
         t_jump = self._sim_now()
-        max_jump_s = 8.0 if is_runup else 6.0
+        max_jump_s = 10.0 if is_runup else 6.0
         req_hold_s = 1.5 if is_runup else 2.0
         target_dist_u = math.hypot(tx - gx, ty - gy)
         cos_g, sin_g = math.cos(gyaw), math.sin(gyaw)
@@ -548,7 +607,10 @@ class DogCommander(Node):
                 )
             else:
                 in_zone = err <= 0.15
-            if upright > 0.8 and in_zone and speed < 0.35 and (now - t_jump) > 1.0:
+            # Run-up policies may back-pedal at ~0.6-0.8 m/s if they overshoot the landing target;
+            # once upright, past the far edge, and below flight speed (< 1.0 m/s) for 1.5 s, hand off cleanly.
+            max_stable_speed = 1.00 if is_runup else 0.35
+            if upright > 0.8 and in_zone and speed < max_stable_speed and (now - t_jump) > 1.0:
                 if stable_since is None:
                     stable_since = now
                 elif now - stable_since >= req_hold_s:

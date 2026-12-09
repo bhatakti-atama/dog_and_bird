@@ -97,7 +97,7 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument("scene_xml", default_value=default_scene),
             DeclareLaunchArgument("mission_yaml", default_value=default_mission),
             DeclareLaunchArgument("envelope_yaml", default_value=default_envelope),
-            DeclareLaunchArgument("max_follow_vx", default_value="0.90"),
+            DeclareLaunchArgument("max_follow_vx", default_value="1.50"),
             DeclareLaunchArgument("enable_runup", default_value="true"),
             DeclareLaunchArgument("walk_policy", default_value=default_walk_onnx),
             DeclareLaunchArgument("jump_policy", default_value=default_jump_onnx),

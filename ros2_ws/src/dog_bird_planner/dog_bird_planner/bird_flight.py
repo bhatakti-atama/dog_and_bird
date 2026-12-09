@@ -122,6 +122,7 @@ class BirdFlight(Node):
         self._scout_target: PoseStamped | None = None
         self._survey_target: PoseStamped | None = None
         self._mode = "BUDDY"
+        self._max_buddy_speed = float(self.declare_parameter("max_buddy_speed", 1.8).value)
 
         self._cmd_pub = self.create_publisher(Twist, "/bird/cmd_vel", 10)
         self.create_subscription(Odometry, "/dog/odom", self._on_dog_odom, 10)
@@ -184,7 +185,9 @@ class BirdFlight(Node):
             dp = self._dog_odom.pose.pose.position
             dyaw = yaw_from_quat(self._dog_odom.pose.pose.orientation)
             offset = (1.2, 0.0, 1.6) if self._mode == "SCOUT" else (0.5, -0.8, 1.5)
-            vx, vy, vz, wz = compute_buddy_cmd((bp.x, bp.y, bp.z), byaw, (dp.x, dp.y, dp.z), dyaw, offset)
+            vx, vy, vz, wz = compute_buddy_cmd(
+                (bp.x, bp.y, bp.z), byaw, (dp.x, dp.y, dp.z), dyaw, offset, max_speed=self._max_buddy_speed
+            )
 
         tw = Twist()
         tw.linear.x = vx

@@ -39,8 +39,8 @@ wandb/
 # Exported ONNX policies are NOT ignored: the deployed policy is the only link between
 # training and ROS, so it may be committed deliberately once small and final.
 
-# --- Recordings and generated media (kept locally under media/, never in git) ---
-media/
+# --- Recordings and generated media (kept locally under /media/, never in git) ---
+/media/
 *.mp4
 *.avi
 *.mkv

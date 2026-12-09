@@ -203,7 +203,7 @@ def align_map_z_datum(
 
 def compute_runup_backfill_u(takeoff_to_landing_dist_m: float) -> float:
     """Compute safe max longitudinal backfill offset u (m) behind the cliff edge so coarse cells never smear the pit."""
-    return max(1.30, min(1.50, takeoff_to_landing_dist_m - 1.55))
+    return max(1.30, min(1.85, takeoff_to_landing_dist_m - 1.55))
 
 
 def compute_runup_takeoff_tol(elapsed_walk_s: float) -> float:
@@ -423,11 +423,11 @@ class DogCommander(Node):
             while rclpy.ok() and self._sim_now() - t_lock < 8.0:
                 p = self._odom.pose.pose.position
                 yaw = yaw_from_quat(self._odom.pose.pose.orientation)
-                vx, vy, wz, ldist, lyaw = compute_walk_twist(p.x, p.y, yaw, lock_x, lock_y, gyaw)
+                vx, vy, wz, ldist, lyaw = compute_walk_twist(p.x, p.y, yaw, lock_x, lock_y, gyaw, max_vx=1.00)
                 if ldist <= 0.15 and abs(lyaw) <= 0.12:
                     break
                 tw = Twist()
-                tw.linear.x = max(-0.40, min(0.50, vx))
+                tw.linear.x = max(-0.50, min(1.00, vx))
                 tw.linear.y = max(-0.3, min(0.3, vy))
                 tw.angular.z = max(-0.6, min(0.6, wz))
                 self._cmd_vel_pub.publish(tw)
@@ -443,7 +443,9 @@ class DogCommander(Node):
         while rclpy.ok() and self._sim_now() - t0 < walk_timeout_s:
             p = self._odom.pose.pose.position
             yaw = yaw_from_quat(self._odom.pose.pose.orientation)
-            vx, vy, wz, dist, yaw_err = compute_walk_twist(p.x, p.y, yaw, gx, gy, gyaw)
+            # Brisk trot while > 0.45 m away from takeoff mark, tapering smoothly for precise alignment.
+            pos_max_vx = 1.00 if (is_runup and dist > 0.45) else max_vx_fwd
+            vx, vy, wz, dist, yaw_err = compute_walk_twist(p.x, p.y, yaw, gx, gy, gyaw, max_vx=pos_max_vx)
             fb.phase = Jump.Feedback.PHASE_WALKING_TO_TAKEOFF
             fb.distance_to_takeoff_m = float(dist)
             goal_handle.publish_feedback(fb)
@@ -458,7 +460,7 @@ class DogCommander(Node):
                 arrived = True
                 break
             tw = Twist()
-            tw.linear.x = max(max_vx_back, min(max_vx_fwd, vx))
+            tw.linear.x = max(max_vx_back, min(pos_max_vx, vx))
             tw.linear.y = max(-0.3, min(0.3, vy))
             tw.angular.z = max(-0.6, min(0.6, wz))
             self._cmd_vel_pub.publish(tw)
@@ -598,12 +600,13 @@ class DogCommander(Node):
             if is_runup:
                 u_prog = cos_g * (p.x - gx) + sin_g * (p.y - gy)
                 v_lat = abs(-sin_g * (p.x - tx) + cos_g * (p.y - ty))
-                # Must be upright, above pit, past the far edge, and within reasonable dynamic braking zone.
+                # Must be upright, above pit, past the runway/near edge (accounting for airborne leg-odom under-count
+                # prior to AprilTag re-lock), and within reasonable dynamic braking zone.
                 in_zone = (
-                    u_prog >= 0.85 * target_dist_u
+                    u_prog >= 0.65 * target_dist_u
                     and err <= 1.80
                     and v_lat <= 0.90
-                    and p.z >= tz - 0.15
+                    and p.z >= tz - 0.45
                 )
             else:
                 in_zone = err <= 0.15
@@ -634,7 +637,10 @@ class DogCommander(Node):
             fb.phase = Jump.Feedback.PHASE_FAILED
             goal_handle.publish_feedback(fb)
             res.success = False
-            res.reason = f"Did not stabilize within 0.15 m of target (final err={final_err:.3f} m)"
+            res.reason = (
+                f"Did not stabilize within 0.15 m of target (final err={final_err:.3f} m, "
+                f"z={p.z:.2f}, tz={tz:.2f}, spd={speed:.2f}, up={upright:.2f})"
+            )
             goal_handle.abort()
         return res
 

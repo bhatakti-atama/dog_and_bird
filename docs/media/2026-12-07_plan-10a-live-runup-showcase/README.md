@@ -5,9 +5,17 @@
 **Mode:** Full `mode:=real` (`0` `/ground_truth/*` subscribers, `gt_quarantine_guard` active)
 **Scene:** `ros2_ws/src/dog_bird_sim/scenes/stage7_runup_canyon.xml`
 
-## Preview GIF (`< 1 MB`)
+## Preview GIFs (`< 1 MB`)
 
-![Stage 8a mode:=real upright run-up hurdle & rough step-up finale](stage8a_live_runup_real.gif)
+### Tilt Canyon Overview (`03_tilt_canyon_overview.mp4`)
+
+![Stage 8a mode:=real upright run-up hurdle & rough step-up finale (tilt overview)](stage8a_live_runup_tilt.gif)
+
+- **File:** `stage8a_live_runup_tilt.gif` (`881.1 KiB` `< 1 MB`, `640px @ 12 fps`)
+
+### Side-Tracking View
+
+![Stage 8a mode:=real upright run-up hurdle & rough step-up finale (side view)](stage8a_live_runup_real.gif)
 
 - **File:** `stage8a_live_runup_real.gif` (`836.7 KiB` `< 1 MB`, `320px @ 8 fps`)
 - **Capture metrics (`eval_clean_duo_edu_v5`):**

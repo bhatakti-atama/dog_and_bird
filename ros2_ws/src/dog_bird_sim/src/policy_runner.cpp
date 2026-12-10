@@ -167,6 +167,96 @@ void PolicyRunner::bind(
   last_action_.fill(0.0);
 }
 
+void PolicyRunner::load_slot(
+    OnnxPolicySlot& slot, const std::string& onnx_path, Ort::SessionOptions& opts) {
+  slot = OnnxPolicySlot{};
+  if (onnx_path.empty()) return;
+  Ort::AllocatorWithDefaultOptions alloc;
+  slot.session = std::make_unique<Ort::Session>(ort_env_, onnx_path.c_str(), opts);
+  slot.obs_in_name = slot.session->GetInputNameAllocated(0, alloc).get();
+  slot.act_out_name = slot.session->GetOutputNameAllocated(0, alloc).get();
+
+  const size_t n_in = slot.session->GetInputCount();
+  const size_t n_out = slot.session->GetOutputCount();
+  for (size_t i = 1; i < n_in; ++i) {
+    std::string name = slot.session->GetInputNameAllocated(i, alloc).get();
+    if (name == "h_in" || name.find("hidden") != std::string::npos) {
+      slot.h_in_name = name;
+      auto shape = slot.session->GetInputTypeInfo(i).GetTensorTypeAndShapeInfo().GetShape();
+      slot.h_shape.clear();
+      size_t total = 1;
+      for (int64_t d : shape) {
+        const int64_t dim = (d > 0) ? d : 1;
+        slot.h_shape.push_back(dim);
+        total *= static_cast<size_t>(dim);
+      }
+      slot.h_state.assign(total, 0.0f);
+      break;
+    }
+  }
+  for (size_t o = 1; o < n_out; ++o) {
+    std::string name = slot.session->GetOutputNameAllocated(o, alloc).get();
+    if (name == "h_out" || name.find("hidden") != std::string::npos) {
+      slot.h_out_name = name;
+      break;
+    }
+  }
+  slot.is_recurrent = (!slot.h_in_name.empty() && !slot.h_out_name.empty() && !slot.h_state.empty());
+}
+
+void PolicyRunner::reset_hidden_states() {
+  walk_slot_.reset_hidden();
+  jump_slot_.reset_hidden();
+  stepup_slot_.reset_hidden();
+  runup_slot_.reset_hidden();
+  runup_stepup_slot_.reset_hidden();
+  recovery_slot_.reset_hidden();
+}
+
+std::array<double, 12> PolicyRunner::run_slot(
+    OnnxPolicySlot& slot, std::vector<float>& obs, Ort::MemoryInfo& mem_info) {
+  std::array<double, 12> out{};
+  std::array<int64_t, 2> obs_shape{1, static_cast<int64_t>(obs.size())};
+  if (slot.is_recurrent) {
+    std::vector<Ort::Value> in_tensors;
+    in_tensors.reserve(2);
+    in_tensors.push_back(
+        Ort::Value::CreateTensor<float>(mem_info, obs.data(), obs.size(), obs_shape.data(), 2));
+    in_tensors.push_back(Ort::Value::CreateTensor<float>(
+        mem_info, slot.h_state.data(), slot.h_state.size(), slot.h_shape.data(), slot.h_shape.size()));
+    const char* in_names[] = {slot.obs_in_name.c_str(), slot.h_in_name.c_str()};
+    const char* out_names[] = {slot.act_out_name.c_str(), slot.h_out_name.c_str()};
+    auto outputs = slot.session->Run(
+        Ort::RunOptions{nullptr}, in_names, in_tensors.data(), 2, out_names, 2);
+    const size_t act_count = outputs[0].GetTensorTypeAndShapeInfo().GetElementCount();
+    const float* act = outputs[0].GetTensorData<float>();
+    for (int i = 0; i < 12 && static_cast<size_t>(i) < act_count; ++i) {
+      out[i] = std::isfinite(act[i]) ? static_cast<double>(act[i]) : 0.0;
+    }
+    const size_t h_count = outputs[1].GetTensorTypeAndShapeInfo().GetElementCount();
+    if (h_count == slot.h_state.size()) {
+      const float* h_next = outputs[1].GetTensorData<float>();
+      for (size_t i = 0; i < slot.h_state.size(); ++i) {
+        slot.h_state[i] = std::isfinite(h_next[i]) ? h_next[i] : 0.0f;
+      }
+    } else {
+      slot.reset_hidden();
+    }
+    return out;
+  }
+
+  Ort::Value in_tensor =
+      Ort::Value::CreateTensor<float>(mem_info, obs.data(), obs.size(), obs_shape.data(), 2);
+  const char* in_names[] = {slot.obs_in_name.c_str()};
+  const char* out_names[] = {slot.act_out_name.c_str()};
+  auto outputs = slot.session->Run(Ort::RunOptions{nullptr}, in_names, &in_tensor, 1, out_names, 1);
+  const float* act = outputs[0].GetTensorData<float>();
+  for (int i = 0; i < 12; ++i) {
+    out[i] = std::isfinite(act[i]) ? static_cast<double>(act[i]) : 0.0;
+  }
+  return out;
+}
+
 void PolicyRunner::load_policies(
     const std::string& walk_onnx,
     const std::string& jump_onnx,
@@ -177,37 +267,14 @@ void PolicyRunner::load_policies(
   Ort::SessionOptions opts;
   opts.SetIntraOpNumThreads(1);
   opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
-  Ort::AllocatorWithDefaultOptions alloc;
 
-  if (!walk_onnx.empty()) {
-    walk_session_ = std::make_unique<Ort::Session>(ort_env_, walk_onnx.c_str(), opts);
-    walk_in_name_ = walk_session_->GetInputNameAllocated(0, alloc).get();
-    walk_out_name_ = walk_session_->GetOutputNameAllocated(0, alloc).get();
-  }
-  if (!jump_onnx.empty()) {
-    jump_session_ = std::make_unique<Ort::Session>(ort_env_, jump_onnx.c_str(), opts);
-    jump_in_name_ = jump_session_->GetInputNameAllocated(0, alloc).get();
-    jump_out_name_ = jump_session_->GetOutputNameAllocated(0, alloc).get();
-  }
-  if (!stepup_onnx.empty()) {
-    stepup_session_ = std::make_unique<Ort::Session>(ort_env_, stepup_onnx.c_str(), opts);
-    stepup_in_name_ = stepup_session_->GetInputNameAllocated(0, alloc).get();
-    stepup_out_name_ = stepup_session_->GetOutputNameAllocated(0, alloc).get();
-  }
-  if (!runup_onnx.empty()) {
-    runup_session_ = std::make_unique<Ort::Session>(ort_env_, runup_onnx.c_str(), opts);
-    runup_in_name_ = runup_session_->GetInputNameAllocated(0, alloc).get();
-    runup_out_name_ = runup_session_->GetOutputNameAllocated(0, alloc).get();
-  }
-  if (!runup_stepup_onnx.empty()) {
-    runup_stepup_session_ = std::make_unique<Ort::Session>(ort_env_, runup_stepup_onnx.c_str(), opts);
-    runup_stepup_in_name_ = runup_stepup_session_->GetInputNameAllocated(0, alloc).get();
-    runup_stepup_out_name_ = runup_stepup_session_->GetOutputNameAllocated(0, alloc).get();
-  }
-  if (!recovery_onnx.empty()) {
-    recovery_session_ = std::make_unique<Ort::Session>(ort_env_, recovery_onnx.c_str(), opts);
-    recovery_in_name_ = recovery_session_->GetInputNameAllocated(0, alloc).get();
-    recovery_out_name_ = recovery_session_->GetOutputNameAllocated(0, alloc).get();
+  load_slot(walk_slot_, walk_onnx, opts);
+  load_slot(jump_slot_, jump_onnx, opts);
+  load_slot(stepup_slot_, stepup_onnx, opts);
+  load_slot(runup_slot_, runup_onnx, opts);
+  load_slot(runup_stepup_slot_, runup_stepup_onnx, opts);
+  load_slot(recovery_slot_, recovery_onnx, opts);
+  if (recovery_slot_.session) {
     fall_recovery_enabled_ = true;
   }
 }
@@ -242,6 +309,7 @@ void PolicyRunner::reset(const mjModel* model, mjData* data, double x, double y,
   recovery_upright_s_ = 0.0;
   recovery_count_ = 0;
   safety_telemetry_ = {};
+  reset_hidden_states();
 }
 
 bool PolicyRunner::update_fall_recovery_state(double proj_gz, double base_height_m, double dt_s) {
@@ -265,6 +333,7 @@ bool PolicyRunner::update_fall_recovery_state(double proj_gz, double base_height
       if (recovery_upright_s_ >= kRecoverExitHoldS) {
         mode_ = DogMode::WALK;
         last_action_.fill(0.0);
+        reset_hidden_states();
         fall_detect_s_ = 0.0;
         recovery_upright_s_ = 0.0;
         return false;
@@ -286,6 +355,7 @@ bool PolicyRunner::update_fall_recovery_state(double proj_gz, double base_height
     if (fall_detect_s_ >= kFallEnterHoldS) {
       mode_ = DogMode::FALL_RECOVERY;
       last_action_.fill(0.0);
+      reset_hidden_states();
       fall_detect_s_ = 0.0;
       recovery_upright_s_ = 0.0;
       ++recovery_count_;
@@ -303,6 +373,7 @@ void PolicyRunner::set_walk_cmd(const WalkCmd& cmd) {
   if (mode_ == DogMode::IDLE || (mode_ == DogMode::JUMP_GO && moving && jump_step_count_ >= 100)) {
     mode_ = DogMode::WALK;
     last_action_.fill(0.0);
+    reset_hidden_states();
   }
 }
 
@@ -388,6 +459,7 @@ bool PolicyRunner::advance_pre_runup_standup() {
 void PolicyRunner::set_mode(DogMode mode) {
   if (mode != mode_) {
     last_action_.fill(0.0);
+    reset_hidden_states();
   }
   mode_ = mode;
 }
@@ -573,7 +645,7 @@ void PolicyRunner::compute_control_step(
   Ort::MemoryInfo mem_info = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
 
   if (mode_ == DogMode::FALL_RECOVERY) {
-    if (!recovery_session_) {
+    if (!recovery_slot_.session) {
       q_target_jnt_ = default_jnt_pos_;
       return;
     }
@@ -581,36 +653,24 @@ void PolicyRunner::compute_control_step(
     walk_cmd_ = {0.0, 0.0, 0.0};
     auto obs = build_walk_obs(data);
     walk_cmd_ = saved_cmd;
-    std::array<int64_t, 2> shape{1, static_cast<int64_t>(obs.size())};
-    Ort::Value in_tensor = Ort::Value::CreateTensor<float>(mem_info, obs.data(), obs.size(), shape.data(), 2);
-    const char* in_names[] = {recovery_in_name_.c_str()};
-    const char* out_names[] = {recovery_out_name_.c_str()};
-    auto outputs = recovery_session_->Run(Ort::RunOptions{nullptr}, in_names, &in_tensor, 1, out_names, 1);
-    const float* act = outputs[0].GetTensorData<float>();
+    auto act = run_slot(recovery_slot_, obs, mem_info);
     for (int i = 0; i < 12; ++i) {
-      const double a = std::isfinite(act[i]) ? static_cast<double>(act[i]) : 0.0;
-      last_action_[i] = a;
-      q_target_jnt_[i] = default_jnt_pos_[i] + kWalkScale * a;
+      last_action_[i] = act[i];
+      q_target_jnt_[i] = default_jnt_pos_[i] + kWalkScale * act[i];
     }
     return;
   }
 
   if (mode_ == DogMode::WALK) {
-    if (!walk_session_) {
+    if (!walk_slot_.session) {
       q_target_jnt_ = default_jnt_pos_;
       return;
     }
     auto obs = build_walk_obs(data);
-    std::array<int64_t, 2> shape{1, static_cast<int64_t>(obs.size())};
-    Ort::Value in_tensor = Ort::Value::CreateTensor<float>(mem_info, obs.data(), obs.size(), shape.data(), 2);
-    const char* in_names[] = {walk_in_name_.c_str()};
-    const char* out_names[] = {walk_out_name_.c_str()};
-    auto outputs = walk_session_->Run(Ort::RunOptions{nullptr}, in_names, &in_tensor, 1, out_names, 1);
-    const float* act = outputs[0].GetTensorData<float>();
+    auto act = run_slot(walk_slot_, obs, mem_info);
     for (int i = 0; i < 12; ++i) {
-      const double a = std::isfinite(act[i]) ? static_cast<double>(act[i]) : 0.0;
-      last_action_[i] = a;
-      q_target_jnt_[i] = default_jnt_pos_[i] + kWalkScale * a;
+      last_action_[i] = act[i];
+      q_target_jnt_[i] = default_jnt_pos_[i] + kWalkScale * act[i];
     }
     walk_time_s_ += kStepDt;
     return;
@@ -629,8 +689,8 @@ void PolicyRunner::compute_control_step(
     const double forward_speed = std::cos(yaw_sel) * vx_w + std::sin(yaw_sel) * vy_w;
     const bool want_runup = (jump_target_.use_runup || target_dist >= 1.80);
     const bool is_high_stepup = (jump_target_.z > takeoff_ground_z + 0.10);
-    use_runup_stepup_session_ = (want_runup && is_high_stepup && runup_stepup_session_ != nullptr);
-    use_runup_session_ = (want_runup && (use_runup_stepup_session_ || runup_session_ != nullptr));
+    use_runup_stepup_session_ = (want_runup && is_high_stepup && runup_stepup_slot_.session != nullptr);
+    use_runup_session_ = (want_runup && (use_runup_stepup_session_ || runup_slot_.session != nullptr));
     if (use_runup_session_) {
       if (forward_speed >= 0.50) {
         // ANYmal-Parkour-style live mid-stride momentum handoff: no stand-up pause, go=1.0 immediately.
@@ -644,29 +704,22 @@ void PolicyRunner::compute_control_step(
         begin_pre_runup_standup();
       }
     }
-    use_stepup_session_ = (!use_runup_session_ && stepup_session_ != nullptr && jump_target_.z > takeoff_ground_z + 0.05);
+    use_stepup_session_ = (!use_runup_session_ && stepup_slot_.session != nullptr && jump_target_.z > takeoff_ground_z + 0.05);
     jump_session_selected_ = true;
+    reset_hidden_states();
   }
   if (advance_pre_runup_standup()) {
     return;
   }
-  Ort::Session* active_sess = jump_session_.get();
-  const std::string* in_name_ptr = &jump_in_name_;
-  const std::string* out_name_ptr = &jump_out_name_;
-  if (use_runup_stepup_session_ && runup_stepup_session_) {
-    active_sess = runup_stepup_session_.get();
-    in_name_ptr = &runup_stepup_in_name_;
-    out_name_ptr = &runup_stepup_out_name_;
-  } else if (use_runup_session_ && runup_session_) {
-    active_sess = runup_session_.get();
-    in_name_ptr = &runup_in_name_;
-    out_name_ptr = &runup_out_name_;
-  } else if (use_stepup_session_ && stepup_session_) {
-    active_sess = stepup_session_.get();
-    in_name_ptr = &stepup_in_name_;
-    out_name_ptr = &stepup_out_name_;
+  OnnxPolicySlot* active_slot = &jump_slot_;
+  if (use_runup_stepup_session_ && runup_stepup_slot_.session) {
+    active_slot = &runup_stepup_slot_;
+  } else if (use_runup_session_ && runup_slot_.session) {
+    active_slot = &runup_slot_;
+  } else if (use_stepup_session_ && stepup_slot_.session) {
+    active_slot = &stepup_slot_;
   }
-  if (!active_sess) {
+  if (!active_slot->session) {
     q_target_jnt_ = default_jnt_pos_;
     return;
   }
@@ -675,15 +728,9 @@ void PolicyRunner::compute_control_step(
     mode_ = DogMode::JUMP_GO;
   }
   auto obs = build_jump_obs(model, data, use_raycast_fallback);
-  std::array<int64_t, 2> shape{1, static_cast<int64_t>(obs.size())};
-  Ort::Value in_tensor = Ort::Value::CreateTensor<float>(mem_info, obs.data(), obs.size(), shape.data(), 2);
-  const char* in_names[] = {in_name_ptr->c_str()};
-  const char* out_names[] = {out_name_ptr->c_str()};
-  auto outputs = active_sess->Run(Ort::RunOptions{nullptr}, in_names, &in_tensor, 1, out_names, 1);
-  const float* act = outputs[0].GetTensorData<float>();
+  auto act = run_slot(*active_slot, obs, mem_info);
   for (int i = 0; i < 12; ++i) {
-    const double raw_a = std::isfinite(act[i]) ? static_cast<double>(act[i]) : 0.0;
-    const double a = std::clamp(raw_a, -kJumpClip, kJumpClip);
+    const double a = std::clamp(act[i], -kJumpClip, kJumpClip);
     last_action_[i] = a;
     q_target_jnt_[i] = default_jnt_pos_[i] + kJumpScale * a;
   }
@@ -709,6 +756,8 @@ void PolicyRunner::apply_dc_motors(const mjModel* model, mjData* data) {
   safety_telemetry_.peak_torque_pct = std::max(safety_telemetry_.peak_torque_pct, max_torque_pct);
   safety_telemetry_.peak_vel_pct = std::max(safety_telemetry_.peak_vel_pct, max_vel_pct);
   safety_telemetry_.peak_power_w = std::max(safety_telemetry_.peak_power_w, total_power_w);
+  const double dt = (model && model->opt.timestep > 0.0) ? static_cast<double>(model->opt.timestep) : 0.005;
+  safety_telemetry_.total_energy_j += total_power_w * dt;
 }
 
 void PolicyRunner::check_contacts(const mjModel* model, const mjData* data) {

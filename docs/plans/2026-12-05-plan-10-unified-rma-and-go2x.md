@@ -1,6 +1,6 @@
 # Plan 10b: Stage 8b — Unified CNN+GRU Parkour Policy (DAgger + Asymmetric RMA), Energy-Aware Routing & Go2 X Reliability
 
-> **Status:** Draft (follows Plan 10a Live `mode:=real` Run-Up Parkour Showcase).
+> **Status:** Executed & Reviewed on branch `plan-10/unified-rma-go2x` (2026-12-10; awaiting manual merge approval into `main`). See [Stage 8b Evidence Report](../experiments/2026-12-10-plan-10b-stage8b-evidence.md) and [Plan 10b Lessons](../lessons/2026-12-10-plan-10b-unified-rma-go2x.md).
 
 **Goal:** Eliminate multi-policy fragmentation and close the Go2 X LiDAR-only reliability gap (`60%` → **`≥ 85%`**):
 1. **Asymmetric Teacher → Student (RMA) + Multi-Teacher DAgger:** Distill the specialist policies (`walk_rough_v2`, `run_v5`, `rough_v4`, `stepup_v2`, `runup_v3`) into a **single unified 2D Height-Map CNN + GRU ONNX policy** (`unified_parkour_v1`, `< 4 MB`) trained at `4,096–8,192` envs on RTX 5090 with **0% drop-down regression** vs `rough_v4`, **`≥ 95%` continuous 4-foot settle/hold**, **`±10 cm` edge-shift DR**, and **`30 cm` narrow-beam traversal**.

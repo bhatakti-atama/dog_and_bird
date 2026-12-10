@@ -42,6 +42,7 @@ struct SafetyTelemetry {
   double peak_torque_pct{0.0};
   double peak_vel_pct{0.0};
   double peak_power_w{0.0};
+  double total_energy_j{0.0};
 };
 
 /// In-process 50 Hz ONNX policy runner for both DogBird-GO2-Walk and DogBird-GO2-StandJump.
@@ -123,8 +124,26 @@ class PolicyRunner {
   int imu_ang_vel_adr() const { return imu_ang_vel_adr_; }
   int imu_lin_acc_adr() const { return imu_lin_acc_adr_; }
   double stand_z() const { return stand_z_; }
+  bool is_jump_policy_recurrent() const { return jump_slot_.is_recurrent; }
+  void reset_hidden_states();
 
  private:
+  struct OnnxPolicySlot {
+    std::unique_ptr<Ort::Session> session;
+    std::string obs_in_name;
+    std::string act_out_name;
+    bool is_recurrent{false};
+    std::string h_in_name;
+    std::string h_out_name;
+    std::vector<int64_t> h_shape;
+    std::vector<float> h_state;
+
+    void reset_hidden() { std::fill(h_state.begin(), h_state.end(), 0.0f); }
+  };
+
+  void load_slot(OnnxPolicySlot& slot, const std::string& onnx_path, Ort::SessionOptions& opts);
+  std::array<double, 12> run_slot(OnnxPolicySlot& slot, std::vector<float>& obs, Ort::MemoryInfo& mem_info);
+
   std::vector<float> build_walk_obs(const mjData* data) const;
   std::vector<float> build_jump_obs(const mjModel* model, const mjData* data, bool use_raycast_fallback) const;
   void sample_height_grid(
@@ -136,18 +155,12 @@ class PolicyRunner {
   bool lookup_frozen_map(double wx, double wy, double& elev_out, double& var_out) const;
 
   Ort::Env ort_env_;
-  std::unique_ptr<Ort::Session> walk_session_;
-  std::unique_ptr<Ort::Session> jump_session_;
-  std::unique_ptr<Ort::Session> stepup_session_;
-  std::unique_ptr<Ort::Session> runup_session_;
-  std::unique_ptr<Ort::Session> runup_stepup_session_;
-  std::unique_ptr<Ort::Session> recovery_session_;
-  std::string walk_in_name_, walk_out_name_;
-  std::string jump_in_name_, jump_out_name_;
-  std::string stepup_in_name_, stepup_out_name_;
-  std::string runup_in_name_, runup_out_name_;
-  std::string runup_stepup_in_name_, runup_stepup_out_name_;
-  std::string recovery_in_name_, recovery_out_name_;
+  OnnxPolicySlot walk_slot_;
+  OnnxPolicySlot jump_slot_;
+  OnnxPolicySlot stepup_slot_;
+  OnnxPolicySlot runup_slot_;
+  OnnxPolicySlot runup_stepup_slot_;
+  OnnxPolicySlot recovery_slot_;
   bool use_stepup_session_{false};
   bool use_runup_session_{false};
   bool use_runup_stepup_session_{false};

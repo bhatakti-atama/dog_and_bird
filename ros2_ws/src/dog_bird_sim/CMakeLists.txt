@@ -138,6 +138,10 @@ if(BUILD_TESTING)
 
   ament_add_gtest(test_policy_runner_recovery test/test_policy_runner_recovery.cpp)
   target_link_libraries(test_policy_runner_recovery dog_bird_sim_core)
+
+  ament_add_gtest(test_policy_runner_gru test/test_policy_runner_gru.cpp)
+  target_link_libraries(test_policy_runner_gru dog_bird_sim_core)
+  target_compile_definitions(test_policy_runner_gru PRIVATE DOGBIRD_REPO_ROOT="${DOGBIRD_REPO_ROOT}")
 endif()
 
 ament_package()

@@ -238,6 +238,31 @@ class JumpEnvelope:
             f"drop={drop_m:.2f} m, hurdle={hurdle_m:.2f} m, runway={runway_length_m:.2f} m)",
         )
 
+    def estimate_jump_energy_j(
+        self,
+        width_m: float,
+        drop_m: float,
+        *,
+        is_runup: bool = False,
+        payload_kg: float = 0.0,
+    ) -> float:
+        """Estimate mechanical energy (Joules) for a Go2 jump calibrated to Plan 10b CPU telemetry.
+
+        Args:
+            width_m: Gap width in meters (>= 0).
+            drop_m: Vertical drop in meters (positive = drop-down, negative = step-up rise).
+            is_runup: Whether the jump uses a dynamic run-up approach.
+            payload_kg: Additional payload mass carried on Go2 base_link (0-4 kg).
+        """
+        m_scale = (15.0 + max(0.0, float(payload_kg))) / 15.0
+        w = max(0.0, float(width_m))
+        rise = max(0.0, -float(drop_m))
+        if is_runup:
+            base_j = 880.0 + 380.0 * w + 450.0 * rise
+        else:
+            base_j = 420.0 + 180.0 * w + 600.0 * rise
+        return float(base_j * m_scale)
+
 
 def _parse_2d_table(table: dict[Any, Any]) -> tuple[tuple[float, ...], tuple[float, ...], tuple[tuple[float, ...], ...]]:
     r_bins = tuple(sorted(float(r) for r in table.keys()))

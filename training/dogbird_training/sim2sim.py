@@ -38,6 +38,7 @@ class SafetyTelemetry:
     peak_torque_pct: float = 0.0
     peak_vel_pct: float = 0.0
     peak_power_w: float = 0.0
+    total_energy_j: float = 0.0
 
 
 def dc_motor_torque(
@@ -124,6 +125,7 @@ class CpuJumpRunner:
         frozen_map_npz: Path | str | None = None,
         map_origin_shift: tuple[float, float] = (0.0, 0.0),
         map_noise_fn: Callable[[np.ndarray, np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]] | None = None,
+        payload_kg: float = 0.0,
     ):
         self.scene_xml = Path(scene_xml)
         self.onnx_path = Path(onnx_path)
@@ -172,6 +174,11 @@ class CpuJumpRunner:
 
         # Resolve joint, actuator, site, and sensor bindings.
         self._base_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "base_link")
+        self._base_orig_mass = float(self.model.body_mass[self._base_id])
+        self._base_orig_inertia = self.model.body_inertia[self._base_id].copy()
+        self.payload_kg: float = 0.0
+        if payload_kg > 0.0:
+            self.set_payload_kg(payload_kg)
         self._terrain_body_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "terrain")
         self._scan_site_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_SITE, "scan_center")
         self._foot_site_ids = [
@@ -237,10 +244,28 @@ class CpuJumpRunner:
         self.default_joint_pos = self.data.qpos[self._jnt_qpos_adr_arr].copy()
         self._stand_z = float(self.data.qpos[2])
 
-        # Load ONNX policy.
+        # Load ONNX policy (auto-detect stateful GRU h_in/h_out tensors).
         self._session = ort.InferenceSession(str(self.onnx_path), providers=["CPUExecutionProvider"])
-        self._obs_input_name = self._session.get_inputs()[0].name
-        self._act_output_name = self._session.get_outputs()[0].name
+        in_meta = self._session.get_inputs()
+        out_meta = self._session.get_outputs()
+        self._obs_input_name = in_meta[0].name
+        self._act_output_name = out_meta[0].name
+        self._h_input_name: str | None = None
+        self._h_output_name: str | None = None
+        self._h_shape: tuple[int, ...] = ()
+        for inp in in_meta[1:]:
+            if inp.name == "h_in" or "hidden" in inp.name.lower():
+                self._h_input_name = inp.name
+                self._h_shape = tuple(int(d) if isinstance(d, int) and d > 0 else 1 for d in inp.shape)
+                break
+        for out in out_meta[1:]:
+            if out.name == "h_out" or "hidden" in out.name.lower():
+                self._h_output_name = out.name
+                break
+        self.is_recurrent: bool = self._h_input_name is not None and self._h_output_name is not None
+        self._h_state: np.ndarray | None = (
+            np.zeros(self._h_shape, dtype=np.float32) if self.is_recurrent else None
+        )
 
         # Episode state.
         self.hold_time = 0.5
@@ -291,6 +316,8 @@ class CpuJumpRunner:
         self.step_count = 0
         self.had_failure_contact = False
         self.safety_telemetry = SafetyTelemetry()
+        if self.is_recurrent:
+            self._h_state = np.zeros(self._h_shape, dtype=np.float32)
         self.spawn_pos = self.data.qpos[:3].copy()
         return self.observation()
 
@@ -431,6 +458,16 @@ class CpuJumpRunner:
             tel.peak_vel_pct = vel_pct
         if power_w > tel.peak_power_w:
             tel.peak_power_w = power_w
+        tel.total_energy_j += power_w * self.physics_dt
+
+    def set_payload_kg(self, payload_kg: float) -> None:
+        """Add payload mass (kg) to Go2 base_link and scale inertia proportionally."""
+        self.payload_kg = max(0.0, float(payload_kg))
+        new_mass = self._base_orig_mass + self.payload_kg
+        scale = new_mass / max(self._base_orig_mass, 1e-6)
+        self.model.body_mass[self._base_id] = new_mass
+        self.model.body_inertia[self._base_id] = self._base_orig_inertia * scale
+        mujoco.mj_setConst(self.model, self.data)
 
     def feet_in_contact(self) -> np.ndarray:
         """Boolean (4,) array [FL, FR, RL, RR] of foot geoms touching the terrain."""
@@ -457,7 +494,17 @@ class CpuJumpRunner:
     def step(self) -> np.ndarray:
         """Run one control step (policy inference + `decimation` physics substeps)."""
         obs = self.observation()
-        raw_act = self._session.run([self._act_output_name], {self._obs_input_name: obs[None, :]})[0][0]
+        if self.is_recurrent:
+            assert self._h_input_name is not None and self._h_output_name is not None
+            assert self._h_state is not None
+            raw_act, h_next = self._session.run(
+                [self._act_output_name, self._h_output_name],
+                {self._obs_input_name: obs[None, :], self._h_input_name: self._h_state},
+            )
+            self._h_state = np.asarray(h_next, dtype=np.float32)
+            raw_act = raw_act[0]
+        else:
+            raw_act = self._session.run([self._act_output_name], {self._obs_input_name: obs[None, :]})[0][0]
         act = raw_act.astype(np.float64)
         if self.clip_actions is not None:
             act = np.clip(act, -self.clip_actions, self.clip_actions)

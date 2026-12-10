@@ -1,0 +1,17 @@
+# Plan 10b Unified CNN+GRU Parkour Policy (Multi-Teacher DAgger + Asymmetric RMA)
+# Can run on RunPod RTX 5090/4090 or locally on RTX 3080 via training/scripts/distill_dagger.py.
+# Distills rough_v4 + stepup_v2 + runup_clean_hurdle_v2 + runup_clean_stepup_v1 into a single
+# ~2.1 MB 2D Height-Map CNN + GRU ONNX policy with Go2 X LiDAR-only noise, raw unc=1.0 handling,
+# +/-10 cm longitudinal edge-shift DR, and 0-4 kg payload + friction RMA adaptation.
+
+jobs:
+  - task: DogBird-GO2-UnifiedCnnGru
+    run_name: unified_parkour_v1
+    seed: 42
+    custom_cmd: >
+      cd training && uv run python scripts/distill_dagger.py
+      --out-dir "$DOGBIRD_DATA/logs/rsl_rl/go2_unified_parkour/unified_parkour_v1"
+      --rounds 8 --episodes-per-round 240 --updates-per-round 600
+      --batch-size 32 --chunk-len 280 --workers 12 --device cuda --seed 42
+    post_cmd: >
+      cd training && uv run python -m pytest -v tests/test_cnn_gru_parity.py

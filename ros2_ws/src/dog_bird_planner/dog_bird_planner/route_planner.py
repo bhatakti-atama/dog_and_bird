@@ -89,6 +89,59 @@ def compute_survey_waypoints(mission: MissionConfig) -> list[tuple[float, float,
     ]
 
 
+def estimate_route_energy_j(
+    route: CandidateRoute,
+    coarse_map: GridMap | None,
+    *,
+    payload_kg: float = 0.0,
+    walk_j_per_m: float = 95.0,
+    climb_efficiency: float = 0.35,
+    wall_height_threshold_m: float = 0.45,
+) -> tuple[float, bool]:
+    """Estimate mechanical energy (J) along a candidate route on the coarse map.
+
+    Returns ``(energy_j, has_wall_blockage)``. Never decides jumpability of gaps/drops.
+    """
+    mass_kg = 15.0 + max(0.0, float(payload_kg))
+    m_scale = mass_kg / 15.0
+    walk_energy = route.length_m() * walk_j_per_m * m_scale
+    if coarse_map is None or not route.waypoints:
+        return walk_energy, False
+
+    acc = GridMapAccessor(coarse_map)
+    if not acc.valid:
+        return walk_energy, False
+
+    ok0, z_start, _ = acc.lookup(*route.waypoints[0])
+    if not ok0:
+        z_start = 0.0
+
+    has_wall = False
+    climb_m = 0.0
+    prev_z = z_start
+    for (x0, y0), (x1, y1) in zip(route.waypoints, route.waypoints[1:]):
+        seg_len = math.hypot(x1 - x0, y1 - y0)
+        steps = max(1, int(math.ceil(seg_len / 0.25)))
+        for i in range(steps + 1):
+            t = i / steps
+            ok, z, _ = acc.lookup(x0 + t * (x1 - x0), y0 + t * (y1 - y0))
+            if not ok:
+                continue
+            if z > z_start + wall_height_threshold_m:
+                has_wall = True
+            # Ignore sub-z_start pit rebounds (0.0 -> -1.0 -> -0.25 is a drop-down gap, not an uphill climb).
+            eff_z = max(z, z_start)
+            if eff_z > prev_z + 0.02:
+                climb_m += eff_z - prev_z
+            prev_z = eff_z
+
+    climb_energy = (mass_kg * 9.81 * climb_m) / max(0.05, climb_efficiency)
+    # Also add an expected step-up jump energy premium when coarse map shows significant net climb (> 0.12 m).
+    if climb_m >= 0.12:
+        climb_energy += 420.0 * m_scale
+    return float(walk_energy + climb_energy), has_wall
+
+
 def rank_routes(
     routes: tuple[CandidateRoute, ...] | list[CandidateRoute],
     coarse_map: GridMap | None,
@@ -96,15 +149,36 @@ def rank_routes(
     *,
     wall_height_threshold_m: float = 0.45,
     wall_penalty_m: float = 100.0,
+    payload_kg: float = 0.0,
+    energy_aware: bool = False,
+    route_energy_overrides_j: dict[str, float] | None = None,
 ) -> list[CandidateRoute]:
-    """Rank non-refused routes by length + tall-wall blockage penalty on the coarse map.
+    """Rank non-refused routes by length (or mechanical energy when energy_aware/payload_kg > 0).
 
+    Tall-wall blocked routes ALWAYS sort strictly after all feasible routes so energy weighting
+    never picks an infeasible low-energy route over a feasible higher-energy one.
     Drops/gaps are NEVER penalized or refused here — jumpability waits for close-up scouting
     and the fine fused map (09-world-and-knowledge.md).
     """
     remaining = [r for r in routes if r.id not in refused_ids]
     if not remaining:
         return []
+
+    use_energy = energy_aware or (payload_kg > 0.0) or bool(route_energy_overrides_j)
+    overrides = route_energy_overrides_j or {}
+
+    if use_energy:
+        def _energy_key(route: CandidateRoute) -> tuple[int, float]:
+            est_j, has_wall = estimate_route_energy_j(
+                route,
+                coarse_map,
+                payload_kg=payload_kg,
+                wall_height_threshold_m=wall_height_threshold_m,
+            )
+            total_j = float(overrides.get(route.id, est_j))
+            return (1 if has_wall else 0, total_j)
+
+        return sorted(remaining, key=_energy_key)
 
     acc = GridMapAccessor(coarse_map) if coarse_map is not None else None
 

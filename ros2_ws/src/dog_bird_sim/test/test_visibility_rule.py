@@ -339,3 +339,41 @@ def test_stage7_runup_canyon_visibility():
     assert rep_f.landing_lidar_hits == 0, rep_f
     assert rep_f.landing_depth_hits == 0, rep_f
     assert rep_f.bird_landing_hits >= 50, rep_f
+
+
+def test_stage9_biome_scenes_blind_landing():
+    """Plan 11 Task 3: All 3 Stage 9 4 cm continuous <hfield> biomes verify Stage-6-style near-edge LiDAR and Bird landing coverage."""
+    from build_stage2_scene import check_scene_visibility
+
+    scenes_dir = Path(__file__).resolve().parents[1] / "scenes"
+    for fname in ("stage9_desert_hfield.xml", "stage9_alpine_scree.xml", "stage9_urban_rubble.xml"):
+        xml_path = scenes_dir / fname
+        assert xml_path.is_file(), f"Missing Stage 9 biome scene {xml_path}"
+        m = mujoco.MjModel.from_xml_path(str(xml_path))
+        assert m.nhfield == 1, f"{fname} must use continuous <hfield>"
+
+        rep_b = check_scene_visibility(
+            xml_path,
+            takeoff_xy=(3.70, -3.0),
+            takeoff_z=0.32,
+            near_edge_x_range=(3.75, 4.02),
+            landing_x_range=(4.42, 5.15),
+            landing_z=-0.25,
+            landing_z_tol=0.06,
+            bird_scout_xyz=(4.35, -3.0, 1.60),
+        )
+        assert rep_b.near_edge_lidar_hits >= 20, (fname, rep_b)
+        assert rep_b.bird_landing_hits >= 50, (fname, rep_b)
+
+        rep_c = check_scene_visibility(
+            xml_path,
+            takeoff_xy=(7.84, 0.0),
+            takeoff_z=0.07,
+            near_edge_x_range=(7.88, 8.22),
+            landing_x_range=(8.28, 9.00),
+            landing_z=-0.05,
+            landing_z_tol=0.04,
+            bird_scout_xyz=(8.10, 0.0, 1.75),
+        )
+        assert rep_c.near_edge_lidar_hits >= 20, (fname, rep_c)
+        assert rep_c.bird_landing_hits >= 50, (fname, rep_c)

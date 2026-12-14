@@ -84,7 +84,7 @@ def assess_gap_from_grid_map(
     envelope: JumpEnvelope,
     *,
     coarse_map: GridMap | None = None,
-    scan_max_u: float = 2.6,
+    scan_max_u: float = 3.6,
     takeoff_standoff_m: float = 0.24,
     landing_offset_m: float = 0.40,
     min_foothold_score: float = 0.45,

@@ -156,17 +156,33 @@ class CpuJumpRunner:
         spec = entity.spec
         spec.meshdir = os.path.join(spec.modelfiledir, spec.meshdir)
 
-        # Copy the terrain boxes from scene_xml into a 'terrain' body in spec.
+        # Copy terrain geoms (boxes and <hfield> assets) from scene_xml into 'terrain' body in spec.
         scene_spec = mujoco.MjSpec.from_file(str(self.scene_xml))
+        for hf in scene_spec.hfields:
+            hf_kwargs: dict = {"name": hf.name, "size": list(hf.size)}
+            if hf.file:
+                hf_path = Path(hf.file)
+                if not hf_path.is_absolute():
+                    hf_path = (self.scene_xml.parent / hf_path).resolve()
+                hf_kwargs["file"] = str(hf_path)
+            else:
+                hf_kwargs["nrow"] = int(hf.nrow)
+                hf_kwargs["ncol"] = int(hf.ncol)
+                hf_kwargs["userdata"] = list(hf.userdata)
+            spec.add_hfield(**hf_kwargs)
+
         t_body = spec.worldbody.add_body(name="terrain")
         for g in scene_spec.body("terrain").geoms:
-            t_body.add_geom(
-                type=g.type,
-                size=list(g.size),
-                pos=list(g.pos),
-                rgba=list(g.rgba),
-                group=0,
-            )
+            geom_kwargs: dict = {
+                "type": g.type,
+                "size": list(g.size),
+                "pos": list(g.pos),
+                "rgba": list(g.rgba),
+                "group": 0,
+            }
+            if g.type == mujoco.mjtGeom.mjGEOM_HFIELD:
+                geom_kwargs["hfieldname"] = g.hfieldname
+            t_body.add_geom(**geom_kwargs)
 
         self.model = spec.compile()
         env_cfg.sim.mujoco.apply(self.model)

@@ -1,0 +1,29 @@
+# Stage 9 Urban Rubble continuous 4 cm <hfield> + shifting debris mission (authored at spawn — ZERO terrain geometry).
+mission_id: stage9_urban_rubble
+frame_id: map
+survey_altitude_m: 4.8
+
+target:
+  x: 8.95
+  y: 0.0
+  z: -0.05
+  yaw: 0.0
+
+routes:
+  - id: route_A
+    waypoints:
+      - [1.5, 0.0]
+      - [2.5, 0.0]
+      - [6.5, 0.0]
+      - [7.2, 0.0]
+      - [8.95, 0.0]
+
+  - id: route_B
+    waypoints:
+      - [1.5, 0.0]
+      - [2.5, 0.0]
+      - [2.5, -3.0]
+      - [6.5, -3.0]
+      - [7.2, -3.0]
+      - [7.2, 0.0]
+      - [8.95, 0.0]

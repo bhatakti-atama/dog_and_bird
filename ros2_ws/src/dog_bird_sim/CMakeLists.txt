@@ -142,6 +142,10 @@ if(BUILD_TESTING)
   ament_add_gtest(test_policy_runner_gru test/test_policy_runner_gru.cpp)
   target_link_libraries(test_policy_runner_gru dog_bird_sim_core)
   target_compile_definitions(test_policy_runner_gru PRIVATE DOGBIRD_REPO_ROOT="${DOGBIRD_REPO_ROOT}")
+
+  ament_add_gtest(test_hfield_scene_load test/test_hfield_scene_load.cpp)
+  target_link_libraries(test_hfield_scene_load dog_bird_sim_core)
+  target_compile_definitions(test_hfield_scene_load PRIVATE DOGBIRD_REPO_ROOT="${DOGBIRD_REPO_ROOT}")
 endif()
 
 ament_package()

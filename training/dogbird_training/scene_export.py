@@ -13,11 +13,14 @@ import mujoco
 import numpy as np
 
 from dogbird_training.terrains import (
+    ContinuousHfieldBiomeCfg,
     FallRecoveryTerrainCfg,
     GapDropTerrainCfg,
     NarrowBeamTerrainCfg,
     RunUpGapTerrainCfg,
     StepUpLedgeTerrainCfg,
+    generate_biome_hfield_grid,
+    write_hfield_bin,
 )
 
 SWEEP_GAP_WIDTHS = tuple(round(0.10 * i, 2) for i in range(1, 11))  # 0.10 ... 1.00 m
@@ -56,6 +59,60 @@ def export_gap_scene(
     return path
 
 
+def export_hfield_gap_scene(
+    biome: str,
+    gap_width: float,
+    delta_z: float,
+    roughness: float,
+    seed: int,
+    path: Path,
+    takeoff_roughness: float = 0.0,
+    far_hurdle_height: float = 0.0,
+    resolution_m: float = 0.04,
+    takeoff_length: float = 4.0,
+    size: tuple[float, float] = (10.0, 4.0),
+    pit_depth: float = 2.0,
+) -> Path:
+    """Write a standalone 4 cm continuous <hfield> biome MJCF scene + sibling .bin heightfield."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    elev, z_min, z_max = generate_biome_hfield_grid(
+        biome=biome,
+        size=size,
+        resolution_m=resolution_m,
+        takeoff_length=takeoff_length,
+        gap_width=gap_width,
+        delta_z=delta_z,
+        roughness=roughness,
+        takeoff_roughness=takeoff_roughness,
+        far_hurdle_height=far_hurdle_height,
+        pit_depth=pit_depth,
+        rng=np.random.default_rng(seed),
+    )
+    z_span = max(z_max - z_min, 1e-3)
+    norm = np.clip((elev - z_min) / z_span, 0.0, 1.0).astype(np.float32)
+    bin_path = write_hfield_bin(path.with_name(f"{path.stem}_hfield.bin"), norm)
+
+    spec = mujoco.MjSpec()
+    spec.modelname = f"hfield_{biome}_w{gap_width:.2f}_dz{delta_z:+.2f}"
+    spec.add_hfield(
+        name="biome_hfield",
+        file=str(bin_path.resolve()),
+        size=[size[0] / 2.0, size[1] / 2.0, z_span, 0.15],
+    )
+    body = spec.worldbody.add_body(name="terrain")
+    body.add_geom(
+        type=mujoco.mjtGeom.mjGEOM_HFIELD,
+        hfieldname="biome_hfield",
+        pos=[size[0] / 2.0, size[1] / 2.0, z_min],
+        rgba=[0.58, 0.50, 0.42, 1.0],
+        group=0,
+    )
+    spec.worldbody.add_light(pos=[size[0] / 2.0, size[1] / 2.0, 6.0], dir=[0, 0, -1])
+    path.write_text(spec.to_xml())
+    return path
+
+
 def export_step_up_scene(
     rise: float,
     roughness: float,
@@ -82,6 +139,60 @@ def export_step_up_scene(
     spec.worldbody.add_light(pos=[cfg.size[0] / 2, cfg.size[1] / 2, 6.0], dir=[0, 0, -1])
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(spec.to_xml())
+    return path
+
+
+def export_hfield_gap_scene(
+    biome: str,
+    gap_width: float,
+    delta_z: float,
+    roughness: float,
+    seed: int,
+    path: Path,
+    takeoff_roughness: float = 0.0,
+    far_hurdle_height: float = 0.0,
+    resolution_m: float = 0.04,
+    takeoff_length: float = 4.0,
+    size: tuple[float, float] = (10.0, 4.0),
+    pit_depth: float = 2.0,
+) -> Path:
+    """Write a standalone 4 cm continuous <hfield> biome MJCF scene + sibling .bin heightfield."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    elev, z_min, z_max = generate_biome_hfield_grid(
+        biome=biome,
+        size=size,
+        resolution_m=resolution_m,
+        takeoff_length=takeoff_length,
+        gap_width=gap_width,
+        delta_z=delta_z,
+        roughness=roughness,
+        takeoff_roughness=takeoff_roughness,
+        far_hurdle_height=far_hurdle_height,
+        pit_depth=pit_depth,
+        rng=np.random.default_rng(seed),
+    )
+    z_span = max(z_max - z_min, 1e-3)
+    norm = np.clip((elev - z_min) / z_span, 0.0, 1.0).astype(np.float32)
+    bin_path = write_hfield_bin(path.with_name(f"{path.stem}_hfield.bin"), norm)
+
+    spec = mujoco.MjSpec()
+    spec.modelname = f"hfield_{biome}_w{gap_width:.2f}_dz{delta_z:+.2f}"
+    spec.add_hfield(
+        name="biome_hfield",
+        file=str(bin_path.resolve()),
+        size=[size[0] / 2.0, size[1] / 2.0, z_span, 0.15],
+    )
+    body = spec.worldbody.add_body(name="terrain")
+    body.add_geom(
+        type=mujoco.mjtGeom.mjGEOM_HFIELD,
+        hfieldname="biome_hfield",
+        pos=[size[0] / 2.0, size[1] / 2.0, z_min],
+        rgba=[0.58, 0.50, 0.42, 1.0],
+        group=0,
+    )
+    spec.worldbody.add_light(pos=[size[0] / 2.0, size[1] / 2.0, 6.0], dir=[0, 0, -1])
     path.write_text(spec.to_xml())
     return path
 
@@ -157,6 +268,60 @@ def export_narrow_beam_scene(
     return path
 
 
+def export_hfield_gap_scene(
+    biome: str,
+    gap_width: float,
+    delta_z: float,
+    roughness: float,
+    seed: int,
+    path: Path,
+    takeoff_roughness: float = 0.0,
+    far_hurdle_height: float = 0.0,
+    resolution_m: float = 0.04,
+    takeoff_length: float = 4.0,
+    size: tuple[float, float] = (10.0, 4.0),
+    pit_depth: float = 2.0,
+) -> Path:
+    """Write a standalone 4 cm continuous <hfield> biome MJCF scene + sibling .bin heightfield."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    elev, z_min, z_max = generate_biome_hfield_grid(
+        biome=biome,
+        size=size,
+        resolution_m=resolution_m,
+        takeoff_length=takeoff_length,
+        gap_width=gap_width,
+        delta_z=delta_z,
+        roughness=roughness,
+        takeoff_roughness=takeoff_roughness,
+        far_hurdle_height=far_hurdle_height,
+        pit_depth=pit_depth,
+        rng=np.random.default_rng(seed),
+    )
+    z_span = max(z_max - z_min, 1e-3)
+    norm = np.clip((elev - z_min) / z_span, 0.0, 1.0).astype(np.float32)
+    bin_path = write_hfield_bin(path.with_name(f"{path.stem}_hfield.bin"), norm)
+
+    spec = mujoco.MjSpec()
+    spec.modelname = f"hfield_{biome}_w{gap_width:.2f}_dz{delta_z:+.2f}"
+    spec.add_hfield(
+        name="biome_hfield",
+        file=str(bin_path.resolve()),
+        size=[size[0] / 2.0, size[1] / 2.0, z_span, 0.15],
+    )
+    body = spec.worldbody.add_body(name="terrain")
+    body.add_geom(
+        type=mujoco.mjtGeom.mjGEOM_HFIELD,
+        hfieldname="biome_hfield",
+        pos=[size[0] / 2.0, size[1] / 2.0, z_min],
+        rgba=[0.58, 0.50, 0.42, 1.0],
+        group=0,
+    )
+    spec.worldbody.add_light(pos=[size[0] / 2.0, size[1] / 2.0, 6.0], dir=[0, 0, -1])
+    path.write_text(spec.to_xml())
+    return path
+
+
 def export_runup_gap_scene(
     gap_width: float,
     delta_z: float,
@@ -189,6 +354,60 @@ def export_runup_gap_scene(
     return path
 
 
+def export_hfield_gap_scene(
+    biome: str,
+    gap_width: float,
+    delta_z: float,
+    roughness: float,
+    seed: int,
+    path: Path,
+    takeoff_roughness: float = 0.0,
+    far_hurdle_height: float = 0.0,
+    resolution_m: float = 0.04,
+    takeoff_length: float = 4.0,
+    size: tuple[float, float] = (10.0, 4.0),
+    pit_depth: float = 2.0,
+) -> Path:
+    """Write a standalone 4 cm continuous <hfield> biome MJCF scene + sibling .bin heightfield."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    elev, z_min, z_max = generate_biome_hfield_grid(
+        biome=biome,
+        size=size,
+        resolution_m=resolution_m,
+        takeoff_length=takeoff_length,
+        gap_width=gap_width,
+        delta_z=delta_z,
+        roughness=roughness,
+        takeoff_roughness=takeoff_roughness,
+        far_hurdle_height=far_hurdle_height,
+        pit_depth=pit_depth,
+        rng=np.random.default_rng(seed),
+    )
+    z_span = max(z_max - z_min, 1e-3)
+    norm = np.clip((elev - z_min) / z_span, 0.0, 1.0).astype(np.float32)
+    bin_path = write_hfield_bin(path.with_name(f"{path.stem}_hfield.bin"), norm)
+
+    spec = mujoco.MjSpec()
+    spec.modelname = f"hfield_{biome}_w{gap_width:.2f}_dz{delta_z:+.2f}"
+    spec.add_hfield(
+        name="biome_hfield",
+        file=str(bin_path.resolve()),
+        size=[size[0] / 2.0, size[1] / 2.0, z_span, 0.15],
+    )
+    body = spec.worldbody.add_body(name="terrain")
+    body.add_geom(
+        type=mujoco.mjtGeom.mjGEOM_HFIELD,
+        hfieldname="biome_hfield",
+        pos=[size[0] / 2.0, size[1] / 2.0, z_min],
+        rgba=[0.58, 0.50, 0.42, 1.0],
+        group=0,
+    )
+    spec.worldbody.add_light(pos=[size[0] / 2.0, size[1] / 2.0, 6.0], dir=[0, 0, -1])
+    path.write_text(spec.to_xml())
+    return path
+
+
 def export_fall_recovery_scene(
     roughness: float,
     seed: int,
@@ -203,5 +422,59 @@ def export_fall_recovery_scene(
     spec.worldbody.add_light(pos=[cfg.size[0] / 2, cfg.size[1] / 2, 6.0], dir=[0, 0, -1])
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(spec.to_xml())
+    return path
+
+
+def export_hfield_gap_scene(
+    biome: str,
+    gap_width: float,
+    delta_z: float,
+    roughness: float,
+    seed: int,
+    path: Path,
+    takeoff_roughness: float = 0.0,
+    far_hurdle_height: float = 0.0,
+    resolution_m: float = 0.04,
+    takeoff_length: float = 4.0,
+    size: tuple[float, float] = (10.0, 4.0),
+    pit_depth: float = 2.0,
+) -> Path:
+    """Write a standalone 4 cm continuous <hfield> biome MJCF scene + sibling .bin heightfield."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    elev, z_min, z_max = generate_biome_hfield_grid(
+        biome=biome,
+        size=size,
+        resolution_m=resolution_m,
+        takeoff_length=takeoff_length,
+        gap_width=gap_width,
+        delta_z=delta_z,
+        roughness=roughness,
+        takeoff_roughness=takeoff_roughness,
+        far_hurdle_height=far_hurdle_height,
+        pit_depth=pit_depth,
+        rng=np.random.default_rng(seed),
+    )
+    z_span = max(z_max - z_min, 1e-3)
+    norm = np.clip((elev - z_min) / z_span, 0.0, 1.0).astype(np.float32)
+    bin_path = write_hfield_bin(path.with_name(f"{path.stem}_hfield.bin"), norm)
+
+    spec = mujoco.MjSpec()
+    spec.modelname = f"hfield_{biome}_w{gap_width:.2f}_dz{delta_z:+.2f}"
+    spec.add_hfield(
+        name="biome_hfield",
+        file=str(bin_path.resolve()),
+        size=[size[0] / 2.0, size[1] / 2.0, z_span, 0.15],
+    )
+    body = spec.worldbody.add_body(name="terrain")
+    body.add_geom(
+        type=mujoco.mjtGeom.mjGEOM_HFIELD,
+        hfieldname="biome_hfield",
+        pos=[size[0] / 2.0, size[1] / 2.0, z_min],
+        rgba=[0.58, 0.50, 0.42, 1.0],
+        group=0,
+    )
+    spec.worldbody.add_light(pos=[size[0] / 2.0, size[1] / 2.0, 6.0], dir=[0, 0, -1])
     path.write_text(spec.to_xml())
     return path

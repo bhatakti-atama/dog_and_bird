@@ -70,7 +70,7 @@ class MissionStateMachine:
         *,
         target_tolerance_m: float = 0.40,
         survey_dwell_s: float = 1.5,
-        scout_dwell_s: float = 4.5,
+        scout_dwell_s: float = 6.8,
         width_margin_m: float = 0.0,
         max_follow_vx: float = 0.55,
         enable_runup: bool = False,
@@ -101,6 +101,7 @@ class MissionStateMachine:
         self._pending_gap_yaw: float = 0.0
         self._pending_gap_id: str = ""
         self._scout_start_t: float = 0.0
+        self._last_jump_end_t: float = -10.0
         self._jump_dispatched = False
 
     def step(
@@ -206,7 +207,7 @@ class MissionStateMachine:
 
             # Detect upcoming gap along active route using coarse map (triggering close-up fine scout).
             seg_key = (self.active_route.id, self.wp_idx)
-            if seg_key not in self.crossed_segments:
+            if seg_key not in self.crossed_segments and (now_s - self._last_jump_end_t) >= 2.5:
                 lookahead = 1.40 + max(0.0, self.max_follow_vx - 0.55) * 0.8
                 found, gap_xy, cross_yaw = detect_gap_ahead(
                     coarse_map, (dx, dy), self.active_route, self.wp_idx, lookahead_m=lookahead
@@ -295,6 +296,16 @@ class MissionStateMachine:
                     jump_goal=(assessment.takeoff_pose, assessment.landing_target),
                 )
 
+            # Coarse-map false positive: high-res fine map confirmed no gap edge ahead -> resume walking.
+            if "No gap edge detected" in assessment.reason:
+                self._last_jump_end_t = now_s
+                self.state = MissionState.FOLLOW_ROUTE
+                return MissionStepOutput(
+                    state=self.state,
+                    dog_cmd_vel=(0.0, 0.0, 0.0),
+                    bird_mode="BUDDY",
+                )
+
             # Refused -> blacklist active route and re-rank remaining routes.
             self.refused_ids.add(self.active_route.id)
             self.prev_route = self.active_route
@@ -323,6 +334,7 @@ class MissionStateMachine:
                             self.wp_idx += 1
                         else:
                             break
+                    self._last_jump_end_t = now_s
                     self.state = MissionState.FOLLOW_ROUTE
                 else:
                     if self.active_route is not None:
@@ -361,7 +373,7 @@ class MissionManagerNode(Node):
         envelope_yaml = str(self.declare_parameter("envelope_yaml", "").value)
         target_tol = float(self.declare_parameter("target_tolerance_m", 0.40).value)
         survey_dwell = float(self.declare_parameter("survey_dwell_s", 1.5).value)
-        scout_dwell = float(self.declare_parameter("scout_dwell_s", 4.5).value)
+        scout_dwell = float(self.declare_parameter("scout_dwell_s", 6.8).value)
         width_margin = float(self.declare_parameter("width_margin_m", 0.0).value)
         max_follow_vx = float(self.declare_parameter("max_follow_vx", 0.55).value)
         enable_runup = bool(self.declare_parameter("enable_runup", False).value)

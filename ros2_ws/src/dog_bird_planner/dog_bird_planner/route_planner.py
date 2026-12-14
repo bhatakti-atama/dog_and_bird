@@ -211,8 +211,8 @@ def detect_gap_ahead(
     wp_idx: int,
     *,
     lookahead_m: float = 1.45,
-    drop_threshold_m: float = 0.14,
-    step_up_threshold_m: float = 0.13,
+    drop_threshold_m: float = 0.18,
+    step_up_threshold_m: float = 0.16,
     step_m: float = 0.10,
 ) -> tuple[bool, tuple[float, float], float]:
     """Scan ahead along the active route segment from Dog for a drop-down gap OR step-up ledge.
@@ -234,10 +234,20 @@ def detect_gap_ahead(
     yaw = math.atan2(dy, dx)
     ux, uy = dx / seg_dist, dy / seg_dist
 
-    # Reference elevation under Dog.
-    ok_here, z_here, _ = acc.lookup(dog_xy[0], dog_xy[1])
-    if not ok_here:
+    # Reference elevation under Dog: combine center with lateral offsets (+/-0.35 m) and take the
+    # lower quartile/min so a Bird-only coarse-map hit on Dog's own back (+0.32 m) never fakes a drop.
+    ref_zs: list[float] = []
+    ok_here, z_center, _ = acc.lookup(dog_xy[0], dog_xy[1])
+    if ok_here:
+        ref_zs.append(z_center)
+    lx, ly = -uy, ux
+    for lat in (-0.35, 0.35):
+        ok_l, zl, _ = acc.lookup(dog_xy[0] + lat * lx, dog_xy[1] + lat * ly)
+        if ok_l:
+            ref_zs.append(zl)
+    if not ref_zs:
         return False, (0.0, 0.0), yaw
+    z_here = min(ref_zs) if len(ref_zs) >= 2 and (max(ref_zs) - min(ref_zs)) > 0.12 else (sum(ref_zs) / len(ref_zs))
 
     max_d = min(lookahead_m, seg_dist)
     d = 0.25
@@ -253,7 +263,7 @@ def detect_gap_ahead(
             drop_streak += 1
             if first_drop_d is None:
                 first_drop_d = d
-            if drop_streak >= 2:
+            if drop_streak >= 3:
                 cx = dog_xy[0] + (first_drop_d + 0.35) * ux
                 cy = dog_xy[1] + (first_drop_d + 0.35) * uy
                 return True, (cx, cy), yaw
@@ -263,7 +273,7 @@ def detect_gap_ahead(
             rise_streak += 1
             if first_rise_d is None:
                 first_rise_d = d
-            if rise_streak >= 2:
+            if rise_streak >= 3:
                 # Approximate step-up ledge center ~0.25 m past riser face.
                 cx = dog_xy[0] + (first_rise_d + 0.25) * ux
                 cy = dog_xy[1] + (first_rise_d + 0.25) * uy

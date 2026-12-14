@@ -1,0 +1,43 @@
+# Plan 11 Task 2: Continuous 4 cm <hfield> Multi-Biome Fine-Tuning Burst (RTX 5090 32 GB)
+#
+# Dry-run first:
+#   python3 scripts/runpod_launch.py run --queue config/runpod_plan11_burst.yaml --dry-run
+#
+# Run:
+#   python3 scripts/runpod_launch.py run --queue config/runpod_plan11_burst.yaml
+
+jobs:
+  - task: DogBird-GO2-HfieldStandDrop
+    iterations: 600
+    num_envs: 4096
+    run_name: hfield_drop_v1
+    seed: 42
+    init_checkpoint: /workspace/dogbird_data/logs/rsl_rl/go2_stand_jump_rough/rough_v4/2026-12-01_00-50-54_seg0/model_1999.pt
+    keep_normalizer: true
+    min_std: 0.22
+    init_lr: 2.5e-4
+    post_cmd: >
+      uv run python -m eval.plan11_hfield_gate --trials 10
+
+  - task: DogBird-GO2-HfieldStepUp
+    iterations: 600
+    num_envs: 4096
+    run_name: hfield_stepup_v1
+    seed: 43
+    init_checkpoint: /workspace/dogbird_data/logs/rsl_rl/go2_step_up/stepup_v2/2026-12-04_18-19-40_seg0/model_999.pt
+    keep_normalizer: true
+    min_std: 0.22
+    init_lr: 2.5e-4
+    post_cmd: >
+      uv run python -m eval.plan11_hfield_gate --trials 10
+
+  - task: DogBird-GO2-HfieldParkour
+    iterations: 1200
+    num_envs: 4096
+    run_name: hfield_parkour_v1
+    seed: 44
+    keep_normalizer: false
+    min_std: 0.30
+    init_lr: 5.0e-4
+    post_cmd: >
+      uv run python -m eval.plan11_hfield_gate --trials 10

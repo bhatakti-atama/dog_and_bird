@@ -18,7 +18,10 @@ All randomness comes from the rng argument, so the same seed gives the same terr
 from __future__ import annotations
 
 import math
+import struct
+import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Literal
 
 import mujoco
@@ -730,3 +733,300 @@ class FallRecoveryTerrainCfg(SubTerrainCfg):
                 _add_box_geom(body, geoms, bx0 - eps, bx1 + eps, by0 - eps, by1 + eps, top, -self.pit_depth, _takeoff_rgba(t))
 
         return TerrainOutput(origin=origin, geometries=geoms)
+
+
+BIOME_NAMES: tuple[str, ...] = ("desert_canyon", "alpine_scree", "urban_rubble")
+BiomeName = Literal["desert_canyon", "alpine_scree", "urban_rubble"]
+
+_BIOME_RGBA: dict[str, tuple[float, float, float, float]] = {
+    "desert_canyon": (0.64, 0.48, 0.34, 1.0),
+    "alpine_scree": (0.48, 0.51, 0.55, 1.0),
+    "urban_rubble": (0.50, 0.50, 0.49, 1.0),
+}
+
+
+def write_hfield_bin(path: Path, normalized_grid: np.ndarray) -> Path:
+    """Write a [0, 1] float32 (nrow, ncol) grid in MuJoCo's native binary <hfield> format.
+
+    MuJoCo's custom binary hfield format is little-endian (int32 nrow, int32 ncol, float32[nrow*ncol])
+    with row 0 at -Y and col 0 at -X, giving 0.0 mm quantization error (exact bit parity with
+    in-memory MjSpec.userdata, unlike 8-bit/16-bit PNGs which MuJoCo downsamples to 8-bit).
+    """
+    arr = np.ascontiguousarray(normalized_grid, dtype=np.float32)
+    if arr.ndim != 2:
+        raise ValueError(f"Expected 2D (nrow, ncol) array, got shape {arr.shape}")
+    nrow, ncol = arr.shape
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<ii", int(nrow), int(ncol)))
+        f.write(arr.astype("<f4").tobytes())
+    return path
+
+
+def _smooth_noise_2d(
+    xs: np.ndarray,
+    ys: np.ndarray,
+    wavelength: float,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Bilinear smoothstep value noise evaluated on a (nrow, ncol) meshgrid in [-1, 1]."""
+    x_span = float(xs[-1] - xs[0])
+    y_span = float(ys[-1] - ys[0])
+    gx = max(2, int(math.ceil(x_span / wavelength)) + 2)
+    gy = max(2, int(math.ceil(y_span / wavelength)) + 2)
+    coarse = rng.uniform(-1.0, 1.0, size=(gy, gx))
+    u = (xs - xs[0]) / wavelength
+    v = (ys - ys[0]) / wavelength
+    x0 = np.clip(np.floor(u).astype(int), 0, gx - 2)
+    y0 = np.clip(np.floor(v).astype(int), 0, gy - 2)
+    fx = u - x0
+    fy = v - y0
+    sx = fx * fx * (3.0 - 2.0 * fx)
+    sy = fy * fy * (3.0 - 2.0 * fy)
+    c00 = coarse[np.ix_(y0, x0)]
+    c10 = coarse[np.ix_(y0, x0 + 1)]
+    c01 = coarse[np.ix_(y0 + 1, x0)]
+    c11 = coarse[np.ix_(y0 + 1, x0 + 1)]
+    top = c00 * (1.0 - sx[None, :]) + c10 * sx[None, :]
+    bot = c01 * (1.0 - sx[None, :]) + c11 * sx[None, :]
+    return top * (1.0 - sy[:, None]) + bot * sy[:, None]
+
+
+def tiered_block_pyramid(
+    nrow: int,
+    ncol: int,
+    rng: np.random.Generator,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Build a 3-tier hierarchical block-averaged height pyramid (4 cm -> 8 cm -> 16 cm).
+
+    Tier 1 (4 cm, 1x1 cells): fine per-cell random offsets in [-1, 1].
+    Tier 2 (8 cm, 2x2 cells): average of each 2x2 group of Tier-1 cells + fresh 8 cm block noise.
+    Tier 3 (16 cm, 4x4 cells): average of each 2x2 group of Tier-2 blocks + fresh 16 cm block noise.
+    All three arrays are upsampled back to `(nrow, ncol)` float32 in roughly [-1, 1].
+    """
+    # Tier 1: 4 cm cells
+    t1 = rng.uniform(-1.0, 1.0, size=(nrow, ncol)).astype(np.float32)
+
+    # Pad to multiples of 4 for exact 2x2 -> 2x2 block averaging
+    pr = ((nrow + 3) // 4) * 4
+    pc = ((ncol + 3) // 4) * 4
+    t1_pad = np.pad(t1, ((0, pr - nrow), (0, pc - ncol)), mode="edge")
+
+    # Tier 2: 8 cm blocks = average of 2x2 4 cm blocks + 8 cm randomness
+    t1_avg2 = t1_pad.reshape(pr // 2, 2, pc // 2, 2).mean(axis=(1, 3))
+    t2_coarse = 0.5 * t1_avg2 + 0.5 * rng.uniform(-1.0, 1.0, size=t1_avg2.shape).astype(np.float32)
+    t2 = np.repeat(np.repeat(t2_coarse, 2, axis=0), 2, axis=1)[:nrow, :ncol]
+
+    # Tier 3: 16 cm blocks = average of 2x2 8 cm blocks + 16 cm randomness
+    t2_avg2 = t2_coarse.reshape(pr // 4, 2, pc // 4, 2).mean(axis=(1, 3))
+    t3_coarse = 0.5 * t2_avg2 + 0.5 * rng.uniform(-1.0, 1.0, size=t2_avg2.shape).astype(np.float32)
+    t3 = np.repeat(np.repeat(t3_coarse, 4, axis=0), 4, axis=1)[:nrow, :ncol]
+
+    return t1, t2.astype(np.float32), t3.astype(np.float32)
+
+
+def _binomial_bevel_2d(grid: np.ndarray, passes: int = 1) -> np.ndarray:
+    """Gentle 1-cell [1, 2, 1]/4 separable bevel keeping block tiers C1-safe for 2.2 cm foot spheres."""
+    out = grid.astype(np.float32, copy=True)
+    for _ in range(passes):
+        p = np.pad(out, ((1, 1), (1, 1)), mode="edge")
+        out = 0.25 * p[1:-1, :-2] + 0.50 * p[1:-1, 1:-1] + 0.25 * p[1:-1, 2:]
+        p = np.pad(out, ((1, 1), (1, 1)), mode="edge")
+        out = 0.25 * p[:-2, 1:-1] + 0.50 * p[1:-1, 1:-1] + 0.25 * p[2:, 1:-1]
+    return out
+
+
+def _biome_relief_field(
+    biome: str,
+    xs: np.ndarray,
+    ys: np.ndarray,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Return a biome-characteristic C1-smooth continuous surface relief field in [-1, 1].
+
+    The 3-tier (4 cm -> 8 cm -> 16 cm) block-averaged pyramid (`tiered_block_pyramid`) is applied
+    in `visual_assets.bake_tiered_hfield_texture` so visuals show crisp multi-scale stone/slab
+    blocks while the physics <hfield> stays C1-smooth (< 6 BW foot GRF, zero foot pinching).
+    """
+    if biome == "desert_canyon":
+        # Wind-eroded sandstone strata + medium undulating ridges + fine gravel.
+        low = _smooth_noise_2d(xs, ys, 1.40, rng)
+        mid = _smooth_noise_2d(xs, ys, 0.45, rng)
+        fine = _smooth_noise_2d(xs, ys, 0.16, rng)
+        yy = ys[:, None] * (2.0 * math.pi / 0.85)
+        strata = np.sin(yy + 1.2 * low) * 0.35
+        field_2d = 0.45 * low + 0.30 * mid + 0.15 * fine + strata
+    elif biome == "alpine_scree":
+        # Smooth multi-octave alpine talus waves with diagonal ridge anisotropy.
+        low = _smooth_noise_2d(xs, ys, 1.35, rng)
+        mid = _smooth_noise_2d(xs, ys, 0.50, rng)
+        fine = _smooth_noise_2d(xs, ys, 0.22, rng)
+        diag = (xs[None, :] * 0.7 + ys[:, None] * 0.7) * (2.0 * math.pi / 1.15)
+        ridges = np.sin(diag + 1.0 * low) * 0.30
+        field_2d = 0.45 * low + 0.30 * mid + 0.15 * fine + ridges
+    elif biome == "urban_rubble":
+        # Smooth orthogonal concrete-slab wave grid + subtle rubble undulations.
+        low = _smooth_noise_2d(xs, ys, 1.45, rng)
+        mid = _smooth_noise_2d(xs, ys, 0.52, rng)
+        fine = _smooth_noise_2d(xs, ys, 0.24, rng)
+        grid_wave = (
+            np.sin(xs[None, :] * (2.0 * math.pi / 1.20)) * np.cos(ys[:, None] * (2.0 * math.pi / 1.20))
+        ) * 0.28
+        field_2d = 0.45 * low + 0.30 * mid + 0.15 * fine + grid_wave
+    else:
+        raise ValueError(f"Unknown biome {biome!r}; expected one of {BIOME_NAMES}")
+
+    peak = float(np.max(np.abs(field_2d)))
+    if peak > 1e-6:
+        field_2d = field_2d / peak
+    return np.clip(field_2d, -1.0, 1.0).astype(np.float32)
+
+
+def generate_biome_hfield_grid(
+    *,
+    biome: str,
+    size: tuple[float, float],
+    resolution_m: float,
+    takeoff_length: float,
+    gap_width: float,
+    delta_z: float,
+    roughness: float,
+    takeoff_roughness: float,
+    far_hurdle_height: float,
+    pit_depth: float,
+    rng: np.random.Generator,
+    hurdle_width_m: float = 0.16,
+) -> tuple[np.ndarray, float, float]:
+    """Generate a deterministic 4 cm continuous eroded elevation grid (nrow=Y, ncol=X) in metres.
+
+    Returns (elevation_m [nrow, ncol] float32, z_min, z_max).
+    """
+    if biome not in BIOME_NAMES:
+        raise ValueError(f"Unknown biome {biome!r}; expected one of {BIOME_NAMES}")
+    size_x, size_y = float(size[0]), float(size[1])
+    ncol = int(round(size_x / resolution_m)) + 1
+    nrow = int(round(size_y / resolution_m)) + 1
+    xs = np.linspace(0.0, size_x, ncol, dtype=np.float64)
+    ys = np.linspace(0.0, size_y, nrow, dtype=np.float64)
+
+    relief = _biome_relief_field(biome, xs, ys, rng)
+    x_land = takeoff_length + gap_width
+
+    elev = np.full((nrow, ncol), -float(pit_depth), dtype=np.float32)
+    mask_to = xs <= takeoff_length + 1e-9
+    mask_land = xs >= x_land - 1e-9
+
+    if takeoff_roughness > 0.0:
+        elev[:, mask_to] = (takeoff_roughness * relief[:, mask_to]).astype(np.float32)
+    else:
+        elev[:, mask_to] = 0.0
+
+    if roughness > 0.0:
+        elev[:, mask_land] = (delta_z + roughness * relief[:, mask_land]).astype(np.float32)
+    else:
+        elev[:, mask_land] = float(delta_z)
+
+    if far_hurdle_height > 0.0:
+        mask_hurdle = (xs >= x_land - 1e-9) & (xs <= x_land + hurdle_width_m + 1e-9)
+        hurdle_top = max(0.0, float(delta_z)) + float(far_hurdle_height)
+        elev[:, mask_hurdle] = hurdle_top
+
+    z_min = float(np.min(elev))
+    z_max = float(np.max(elev))
+    return elev, z_min, z_max
+
+
+@dataclass(kw_only=True)
+class ContinuousHfieldBiomeCfg(SubTerrainCfg):
+    """Continuous 4 cm eroded MuJoCo <hfield> gap/step-up/hurdle sub-terrain across 3 biomes (Plan 11)."""
+
+    biome: BiomeName = "desert_canyon"
+    size: tuple[float, float] = (10.0, 4.0)
+    resolution_m: float = 0.04
+    takeoff_length: float = 4.0
+    spawn_before_edge: float = 0.5
+    gap_width_range: tuple[float, float] = (0.40, 0.90)
+    delta_z_range: tuple[float, float] = (-0.40, 0.40)
+    delta_z_mode: Literal["difficulty", "random"] = "random"
+    roughness_range: tuple[float, float] = (0.0, 0.04)
+    takeoff_roughness_range: tuple[float, float] = (0.0, 0.02)
+    far_hurdle_height_range: tuple[float, float] = (0.0, 0.0)
+    hurdle_prob: float = 0.0
+    pit_depth: float = 2.0
+    min_landing_length: float = 3.0
+    flat_patch_sampling: dict[str, FlatPatchSamplingCfg] | None = field(
+        default_factory=lambda: {"far_edge": FlatPatchSamplingCfg(num_patches=1)}
+    )
+
+    def function(
+        self, difficulty: float, spec: mujoco.MjSpec, rng: np.random.Generator
+    ) -> TerrainOutput:
+        body = spec.body("terrain")
+        size_x, size_y = self.size
+        w = _lerp(self.gap_width_range, difficulty)
+        r = _lerp(self.roughness_range, difficulty)
+        takeoff_r = _lerp(self.takeoff_roughness_range, difficulty)
+        if self.delta_z_mode == "random":
+            delta_z = float(rng.uniform(self.delta_z_range[0], self.delta_z_range[1]))
+        else:
+            delta_z = _lerp(self.delta_z_range, difficulty)
+
+        hurdle_h_max = _lerp(self.far_hurdle_height_range, difficulty)
+        if hurdle_h_max > 0.0 and (
+            self.far_hurdle_height_range[0] == self.far_hurdle_height_range[1]
+            or float(rng.uniform(0.0, 1.0)) < self.hurdle_prob
+        ):
+            hurdle_h = hurdle_h_max
+        else:
+            hurdle_h = 0.0
+
+        x_land = self.takeoff_length + w
+        if not (w >= 0.0 and x_land < size_x):
+            raise ValueError(f"gap width {w} leaves no landing in a {size_x} m terrain")
+        if size_x - x_land < self.min_landing_length:
+            raise ValueError(
+                f"landing length {size_x - x_land:.3f} m < min_landing_length {self.min_landing_length} m"
+            )
+
+        elev, z_min, z_max = generate_biome_hfield_grid(
+            biome=self.biome,
+            size=self.size,
+            resolution_m=self.resolution_m,
+            takeoff_length=self.takeoff_length,
+            gap_width=w,
+            delta_z=delta_z,
+            roughness=r,
+            takeoff_roughness=takeoff_r,
+            far_hurdle_height=hurdle_h,
+            pit_depth=self.pit_depth,
+            rng=rng,
+        )
+        z_span = max(z_max - z_min, 1e-3)
+        norm = np.clip((elev - z_min) / z_span, 0.0, 1.0).astype(np.float32)
+        nrow, ncol = norm.shape
+
+        hf_name = f"hf_{self.biome}_{uuid.uuid4().hex[:10]}"
+        hf = spec.add_hfield(
+            name=hf_name,
+            size=[size_x / 2.0, size_y / 2.0, z_span, 0.15],
+            nrow=nrow,
+            ncol=ncol,
+            userdata=norm.ravel().tolist(),
+        )
+        rgba = _BIOME_RGBA[self.biome]
+        g = body.add_geom(
+            type=mujoco.mjtGeom.mjGEOM_HFIELD,
+            hfieldname=hf_name,
+            pos=[size_x / 2.0, size_y / 2.0, z_min],
+            rgba=rgba,
+            group=0,
+        )
+
+        origin = np.array([self.takeoff_length - self.spawn_before_edge, size_y / 2.0, 0.0])
+        far_edge = {"far_edge": np.array([[x_land, size_y / 2.0, delta_z]])}
+        return TerrainOutput(
+            origin=origin,
+            geometries=[TerrainGeometry(geom=g, hfield=hf, color=rgba)],
+            flat_patches=far_edge,
+        )

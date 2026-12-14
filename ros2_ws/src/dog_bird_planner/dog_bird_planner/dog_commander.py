@@ -603,13 +603,15 @@ class DogCommander(Node):
                 # Must be upright, above pit, past the runway/near edge (accounting for airborne leg-odom under-count
                 # prior to AprilTag re-lock), and within reasonable dynamic braking zone.
                 in_zone = (
-                    u_prog >= 0.65 * target_dist_u
+                    u_prog >= 0.55 * target_dist_u
                     and err <= 1.80
                     and v_lat <= 0.90
                     and p.z >= tz - 0.45
                 )
             else:
-                in_zone = err <= 0.15
+                # Match jump_rules.TARGET_TOLERANCE_M (0.25 m) so clean upright 0-N landings on
+                # continuous 4 cm <hfield> slopes (e.g. 0.16 m err, up=0.99) aren't falsely aborted.
+                in_zone = err <= 0.25
             # Run-up policies may back-pedal at ~0.6-0.8 m/s if they overshoot the landing target;
             # once upright, past the far edge, and below flight speed (< 1.0 m/s) for 1.5 s, hand off cleanly.
             max_stable_speed = 1.00 if is_runup else 0.35

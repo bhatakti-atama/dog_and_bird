@@ -146,6 +146,9 @@ if(BUILD_TESTING)
   ament_add_gtest(test_hfield_scene_load test/test_hfield_scene_load.cpp)
   target_link_libraries(test_hfield_scene_load dog_bird_sim_core)
   target_compile_definitions(test_hfield_scene_load PRIVATE DOGBIRD_REPO_ROOT="${DOGBIRD_REPO_ROOT}")
+
+  ament_add_gtest(test_sim2real_perturb test/test_sim2real_perturb.cpp)
+  target_link_libraries(test_sim2real_perturb dog_bird_sim_core)
 endif()
 
 ament_package()

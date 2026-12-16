@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <deque>
 #include <memory>
 #include <string>
 #include <vector>
@@ -44,6 +46,45 @@ struct SafetyTelemetry {
   double peak_power_w{0.0};
   double total_energy_j{0.0};
 };
+
+struct Sim2RealPerturbConfig {
+  bool enabled{false};
+  int actuator_delay_steps{0};
+  double torque_scale{1.0};
+  double friction_scale{1.0};
+};
+
+/// Ring-buffer action delay matching Python Sim2RealPerturbCfg and Warp DelayedJointPositionAction.
+class ActionDelayBuffer {
+ public:
+  void reset(int delay_steps) {
+    delay_steps_ = std::max(0, delay_steps);
+    buf_.clear();
+    std::array<double, 12> zeros{};
+    zeros.fill(0.0);
+    for (int i = 0; i < delay_steps_; ++i) {
+      buf_.push_back(zeros);
+    }
+  }
+
+  std::array<double, 12> push_and_pop(const std::array<double, 12>& act) {
+    if (delay_steps_ <= 0) {
+      return act;
+    }
+    buf_.push_back(act);
+    auto out = buf_.front();
+    buf_.pop_front();
+    return out;
+  }
+
+ private:
+  int delay_steps_{0};
+  std::deque<std::array<double, 12>> buf_;
+};
+
+inline double apply_torque_scale(double tau, double torque_scale, double effort_lim) {
+  return std::clamp(tau * torque_scale, -effort_lim, effort_lim);
+}
 
 /// In-process 50 Hz ONNX policy runner for both DogBird-GO2-Walk and DogBird-GO2-StandJump.
 /// Runs in lockstep with the 200 Hz MuJoCo physics loop using exact sim2sim.py DC-motor math.
@@ -127,6 +168,10 @@ class PolicyRunner {
   bool is_jump_policy_recurrent() const { return jump_slot_.is_recurrent; }
   void reset_hidden_states();
 
+  /// Configure sim-to-real perturbations (actuator delay, torque gain scale, foot friction scale).
+  void set_sim2real_perturb(const Sim2RealPerturbConfig& cfg, mjModel* model = nullptr);
+  const Sim2RealPerturbConfig& sim2real_perturb() const { return perturb_cfg_; }
+
  private:
   struct OnnxPolicySlot {
     std::unique_ptr<Ort::Session> session;
@@ -161,6 +206,10 @@ class PolicyRunner {
   OnnxPolicySlot runup_slot_;
   OnnxPolicySlot runup_stepup_slot_;
   OnnxPolicySlot recovery_slot_;
+  Sim2RealPerturbConfig perturb_cfg_{};
+  ActionDelayBuffer action_delay_buf_{};
+  std::array<double, 4> orig_foot_friction_{1.0, 1.0, 1.0, 1.0};
+  bool has_orig_foot_friction_{false};
   bool use_stepup_session_{false};
   bool use_runup_session_{false};
   bool use_runup_stepup_session_{false};

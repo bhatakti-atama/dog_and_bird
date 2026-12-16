@@ -317,7 +317,7 @@ bool PolicyRunner::update_fall_recovery_state(double proj_gz, double base_height
   constexpr double kFallHeightThresh = 0.14;    // m above ground
   constexpr double kFallEnterHoldS = 0.25;
   constexpr double kRecoverProjGzThresh = -0.92;
-  constexpr double kRecoverHeightThresh = 0.28;
+  constexpr double kRecoverHeightThresh = 0.24;
   constexpr double kRecoverExitHoldS = 0.50;
 
   if (!fall_recovery_enabled_) {
@@ -367,13 +367,40 @@ bool PolicyRunner::update_fall_recovery_state(double proj_gz, double base_height
   return false;
 }
 
+void PolicyRunner::set_sim2real_perturb(const Sim2RealPerturbConfig& cfg, mjModel* model) {
+  perturb_cfg_ = cfg;
+  const int eff_delay = cfg.enabled ? std::max(0, cfg.actuator_delay_steps) : 0;
+  action_delay_buf_.reset(eff_delay);
+  if (model != nullptr) {
+    if (!has_orig_foot_friction_) {
+      for (int i = 0; i < 4; ++i) {
+        if (foot_geom_ids_[i] >= 0) {
+          orig_foot_friction_[i] = model->geom_friction[3 * foot_geom_ids_[i] + 0];
+        }
+      }
+      has_orig_foot_friction_ = true;
+    }
+    const double eff_fric = cfg.enabled ? std::max(0.05, cfg.friction_scale) : 1.0;
+    for (int i = 0; i < 4; ++i) {
+      if (foot_geom_ids_[i] >= 0) {
+        model->geom_friction[3 * foot_geom_ids_[i] + 0] = orig_foot_friction_[i] * eff_fric;
+      }
+    }
+  }
+}
+
 void PolicyRunner::set_walk_cmd(const WalkCmd& cmd) {
   walk_cmd_ = cmd;
   const bool moving = (std::hypot(cmd.vx, cmd.vy) > 1e-3 || std::abs(cmd.wz) > 1e-3);
   if (mode_ == DogMode::IDLE || (mode_ == DogMode::JUMP_GO && moving && jump_step_count_ >= 100)) {
+    const bool from_jump = (mode_ == DogMode::JUMP_GO);
     mode_ = DogMode::WALK;
     last_action_.fill(0.0);
     reset_hidden_states();
+    if (from_jump) {
+      // Brief 0.30 s upright stand-up blend from jump landing crouch before walk_rough_v2 steps off.
+      runup_standup_steps_remaining_ = 15;
+    }
   }
 }
 
@@ -662,6 +689,9 @@ void PolicyRunner::compute_control_step(
   }
 
   if (mode_ == DogMode::WALK) {
+    if (advance_pre_runup_standup()) {
+      return;
+    }
     if (!walk_slot_.session) {
       q_target_jnt_ = default_jnt_pos_;
       return;
@@ -707,6 +737,7 @@ void PolicyRunner::compute_control_step(
     use_stepup_session_ = (!use_runup_session_ && stepup_slot_.session != nullptr && jump_target_.z > takeoff_ground_z + 0.05);
     jump_session_selected_ = true;
     reset_hidden_states();
+    action_delay_buf_.reset(perturb_cfg_.enabled ? std::max(0, perturb_cfg_.actuator_delay_steps) : 0);
   }
   if (advance_pre_runup_standup()) {
     return;
@@ -729,10 +760,14 @@ void PolicyRunner::compute_control_step(
   }
   auto obs = build_jump_obs(model, data, use_raycast_fallback);
   auto act = run_slot(*active_slot, obs, mem_info);
+  std::array<double, 12> clamped_act{};
   for (int i = 0; i < 12; ++i) {
-    const double a = std::clamp(act[i], -kJumpClip, kJumpClip);
-    last_action_[i] = a;
-    q_target_jnt_[i] = default_jnt_pos_[i] + kJumpScale * a;
+    clamped_act[i] = std::clamp(act[i], -kJumpClip, kJumpClip);
+    last_action_[i] = clamped_act[i];
+  }
+  const auto exec_act = perturb_cfg_.enabled ? action_delay_buf_.push_and_pop(clamped_act) : clamped_act;
+  for (int i = 0; i < 12; ++i) {
+    q_target_jnt_[i] = default_jnt_pos_[i] + kJumpScale * exec_act[i];
   }
   ++jump_step_count_;
 }
@@ -742,12 +777,16 @@ void PolicyRunner::apply_dc_motors(const mjModel* model, mjData* data) {
   double max_torque_pct = 0.0;
   double max_vel_pct = 0.0;
   double total_power_w = 0.0;
+  const double eff_torque_scale = perturb_cfg_.enabled ? perturb_cfg_.torque_scale : 1.0;
   for (int i = 0; i < 12; ++i) {
     const int ji = act_jnt_idx_[i];
     const double q = data->qpos[jnt_qpos_adr_[ji]];
     const double qd = data->qvel[jnt_dof_adr_[ji]];
-    const double tau = dc_motor_torque(
+    double tau = dc_motor_torque(
         q, qd, q_target_jnt_[ji], kp_[i], kd_[i], effort_lim_[i], vel_lim_[i], sat_effort_[i]);
+    if (eff_torque_scale != 1.0) {
+      tau = apply_torque_scale(tau, eff_torque_scale, effort_lim_[i]);
+    }
     data->ctrl[act_ids_[i]] = tau;
     max_torque_pct = std::max(max_torque_pct, std::abs(tau) / effort_lim_[i] * 100.0);
     max_vel_pct = std::max(max_vel_pct, std::abs(qd) / vel_lim_[i] * 100.0);

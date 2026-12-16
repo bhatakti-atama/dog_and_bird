@@ -1030,3 +1030,94 @@ class ContinuousHfieldBiomeCfg(SubTerrainCfg):
             geometries=[TerrainGeometry(geom=g, hfield=hf, color=rgba)],
             flat_patches=far_edge,
         )
+
+
+@dataclass(kw_only=True)
+class BankedChainedTerrainCfg(SubTerrainCfg):
+    """Plan 12 analytic box terrain: ±15 deg banked landing slabs & chained stepping-stone sequences.
+
+    Uses pure box geoms (nhfield == 0) so MuJoCo Warp and CPU MuJoCo maintain < 2.0 cm parity.
+    """
+
+    size: tuple[float, float] = (8.0, 4.0)
+    takeoff_length: float = 3.0
+    spawn_before_edge: float = 0.5
+    gap_width_range: tuple[float, float] = (0.15, 0.60)
+    delta_z_range: tuple[float, float] = (-0.30, 0.15)
+    bank_roll_deg_range: tuple[float, float] = (-15.0, 15.0)
+    num_stones: int = 1
+    stone_length_range: tuple[float, float] = (0.95, 1.35)
+    second_gap_width_range: tuple[float, float] = (0.35, 0.55)
+    pit_depth: float = 2.0
+    slab_thickness: float = 0.50
+    flat_patch_sampling: dict[str, FlatPatchSamplingCfg] | None = field(
+        default_factory=lambda: {"far_edge": FlatPatchSamplingCfg(num_patches=1)}
+    )
+
+    def function(
+        self, difficulty: float, spec: mujoco.MjSpec, rng: np.random.Generator
+    ) -> TerrainOutput:
+        body = spec.body("terrain")
+        size_x, size_y = self.size
+        geoms: list[TerrainGeometry] = []
+
+        w = float(rng.uniform(self.gap_width_range[0], self.gap_width_range[1]))
+        delta_z = float(rng.uniform(self.delta_z_range[0], self.delta_z_range[1]))
+        roll_deg = float(rng.uniform(self.bank_roll_deg_range[0], self.bank_roll_deg_range[1]))
+
+        # Takeoff platform (flat top at z=0.0)
+        _add_box_geom(body, geoms, 0.0, self.takeoff_length, 0.0, size_y, 0.0, -self.pit_depth, _TAKEOFF_RGBA)
+        # Pit floor
+        _add_box_geom(
+            body,
+            geoms,
+            0.0,
+            size_x,
+            0.0,
+            size_y,
+            -self.pit_depth,
+            -self.pit_depth - _PIT_FLOOR_THICKNESS,
+            _PIT_RGBA,
+        )
+
+        far_x = self.takeoff_length + w
+        hz = self.slab_thickness / 2.0
+        roll = math.radians(roll_deg)
+        quat = [math.cos(roll / 2.0), math.sin(roll / 2.0), 0.0, 0.0]
+        cy = size_y / 2.0 + hz * math.sin(roll)
+        cz = delta_z - hz * math.cos(roll)
+        rgba = _step_up_rgba(0.6) if delta_z > 0.0 else _landing_rgba(0.5)
+
+        if self.num_stones <= 1:
+            land_len = max(1.0, size_x - far_x)
+            g = body.add_geom(
+                type=mujoco.mjtGeom.mjGEOM_BOX,
+                size=[land_len / 2.0, size_y / 2.0, hz],
+                pos=[far_x + land_len / 2.0, cy, cz],
+                quat=quat,
+                rgba=rgba,
+                group=0,
+            )
+            geoms.append(TerrainGeometry(geom=g, color=rgba))
+        else:
+            stone_len = float(rng.uniform(self.stone_length_range[0], self.stone_length_range[1]))
+            w2 = float(rng.uniform(self.second_gap_width_range[0], self.second_gap_width_range[1]))
+            stone_len = min(stone_len, max(0.75, size_x - far_x - w2 - 0.8))
+            g1 = body.add_geom(
+                type=mujoco.mjtGeom.mjGEOM_BOX,
+                size=[stone_len / 2.0, size_y / 2.0, hz],
+                pos=[far_x + stone_len / 2.0, cy, cz],
+                quat=quat,
+                rgba=rgba,
+                group=0,
+            )
+            geoms.append(TerrainGeometry(geom=g1, color=rgba))
+
+            far_x2 = far_x + stone_len + w2
+            rem_len = max(0.6, size_x - far_x2)
+            dz2 = delta_z + float(rng.uniform(-0.15, 0.10))
+            _add_box_geom(body, geoms, far_x2, far_x2 + rem_len, 0.0, size_y, dz2, -self.pit_depth, _landing_rgba(0.75))
+
+        origin = np.array([self.takeoff_length - self.spawn_before_edge, size_y / 2.0, 0.0])
+        far_edge = {"far_edge": np.array([[far_x, size_y / 2.0, delta_z]])}
+        return TerrainOutput(origin=origin, geometries=geoms, flat_patches=far_edge)

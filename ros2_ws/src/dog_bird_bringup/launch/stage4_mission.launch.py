@@ -96,6 +96,10 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument("runup_policy", default_value=""),
         DeclareLaunchArgument("runup_stepup_policy", default_value=""),
         DeclareLaunchArgument("recovery_policy", default_value=""),
+        DeclareLaunchArgument("sim2real_perturb", default_value="false"),
+        DeclareLaunchArgument("actuator_delay_steps", default_value="1"),
+        DeclareLaunchArgument("torque_scale", default_value="1.0"),
+        DeclareLaunchArgument("friction_scale", default_value="1.0"),
 
         Node(
             package="dog_bird_sim",
@@ -124,6 +128,10 @@ def generate_launch_description() -> LaunchDescription:
                 "bird_init_z": 1.8,
                 "eval_summary_path": eval_summary_path,
                 "render_trace_path": render_trace_path,
+                "sim2real_perturb": LaunchConfiguration("sim2real_perturb"),
+                "actuator_delay_steps": LaunchConfiguration("actuator_delay_steps"),
+                "torque_scale": LaunchConfiguration("torque_scale"),
+                "friction_scale": LaunchConfiguration("friction_scale"),
             }],
         ),
         Node(

@@ -1,0 +1,34 @@
+# Plan 12 Task 2: Budget-capped (<= $6.97) 3-seed RunPod RTX 5090/4090 burst queue
+#
+# Dry-run:
+#   python3 scripts/runpod_launch.py run --queue config/runpod_plan12_burst.yaml --dry-run
+#
+# Warm-starts from rough_v4 (if uploaded to network volume) or trains 3 seeds with cloud_gate.py IQM.
+
+jobs:
+  - task: DogBird-GO2-Sim2Real-Parkour
+    iterations: 1500
+    num_envs: 4096
+    run_name: sim2real_parkour_s42
+    seed: 42
+    post_cmd: >
+      .venv/bin/python eval/cloud_gate.py
+      --onnx "$JOB_ONNX" --task DogBird-GO2-Sim2Real-Parkour --out "$JOB_RUN_DIR/gate_summary.json"
+
+  - task: DogBird-GO2-Sim2Real-Parkour
+    iterations: 1500
+    num_envs: 4096
+    run_name: sim2real_parkour_s43
+    seed: 43
+    post_cmd: >
+      .venv/bin/python eval/cloud_gate.py
+      --onnx "$JOB_ONNX" --task DogBird-GO2-Sim2Real-Parkour --out "$JOB_RUN_DIR/gate_summary.json"
+
+  - task: DogBird-GO2-Sim2Real-Parkour
+    iterations: 1500
+    num_envs: 4096
+    run_name: sim2real_parkour_s44
+    seed: 44
+    post_cmd: >
+      .venv/bin/python eval/cloud_gate.py
+      --onnx "$JOB_ONNX" --task DogBird-GO2-Sim2Real-Parkour --out "$JOB_RUN_DIR/gate_summary.json"

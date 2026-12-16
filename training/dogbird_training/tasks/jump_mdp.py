@@ -781,3 +781,72 @@ def crouch_in_approach(
     in_approach = (term.go > 0.5) & (~term.landed) & (pos_w[:, 0] < near_edge_x - edge_clearance_m)
     rel_z = pos_w[:, 2] - env.scene.env_origins[:, 2]
     return in_approach & (rel_z < min_height_m)
+
+
+from mjlab.envs.mdp.actions import JointPositionAction, JointPositionActionCfg  # noqa: E402
+
+
+@dataclass(kw_only=True)
+class DelayedJointPositionActionCfg(JointPositionActionCfg):
+    """JointPositionAction with configurable per-episode integer tick delay (50 Hz control ticks)."""
+
+    delay_steps_range: tuple[int, int] = (0, 2)
+
+    def build(self, env: ManagerBasedRlEnv) -> DelayedJointPositionAction:
+        return DelayedJointPositionAction(self, env)
+
+
+class DelayedJointPositionAction(JointPositionAction):
+    """Applies a per-environment ring-buffer action delay while keeping raw_action = commanded action."""
+
+    cfg: DelayedJointPositionActionCfg
+
+    def __init__(self, cfg: DelayedJointPositionActionCfg, env: ManagerBasedRlEnv):
+        super().__init__(cfg=cfg, env=env)
+        lo, hi = int(cfg.delay_steps_range[0]), int(cfg.delay_steps_range[1])
+        if lo < 0 or hi < lo:
+            raise ValueError(f"Invalid delay_steps_range: {cfg.delay_steps_range}")
+        self._min_delay = lo
+        self._max_delay = hi
+        self._history = torch.zeros(
+            self.num_envs, self._max_delay + 1, self.action_dim, device=self.device, dtype=torch.float32
+        )
+        self._env_delay = torch.full((self.num_envs,), lo, device=self.device, dtype=torch.long)
+        self._env_arange = torch.arange(self.num_envs, device=self.device, dtype=torch.long)
+
+    def reset(self, env_ids: torch.Tensor | slice | None = None) -> None:
+        super().reset(env_ids)
+        if env_ids is None:
+            self._history.zero_()
+            if self._max_delay > self._min_delay:
+                self._env_delay.random_(self._min_delay, self._max_delay + 1)
+            else:
+                self._env_delay.fill_(self._min_delay)
+        else:
+            self._history[env_ids] = 0.0
+            if isinstance(env_ids, slice):
+                n = self._env_delay[env_ids].shape[0]
+            else:
+                n = len(env_ids)
+            if self._max_delay > self._min_delay:
+                self._env_delay[env_ids] = torch.randint(
+                    self._min_delay, self._max_delay + 1, (n,), device=self.device, dtype=torch.long
+                )
+            else:
+                self._env_delay[env_ids] = self._min_delay
+
+    def process_actions(self, actions: torch.Tensor) -> None:
+        self._raw_actions[:] = actions
+        if self._max_delay > 0:
+            self._history[:, 1:, :] = self._history[:, :-1, :].clone()
+            self._history[:, 0, :] = actions
+            delayed = self._history[self._env_arange, self._env_delay, :]
+        else:
+            delayed = actions
+        self._processed_actions = delayed * self._scale + self._offset
+        if self.cfg.clip is not None:
+            self._processed_actions = torch.clamp(
+                self._processed_actions,
+                min=self._clip[:, :, 0],
+                max=self._clip[:, :, 1],
+            )

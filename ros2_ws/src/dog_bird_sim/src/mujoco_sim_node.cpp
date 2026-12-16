@@ -55,6 +55,10 @@ MujocoSimNode::MujocoSimNode(const rclcpp::NodeOptions& options)
   lidar_hz_ = declare_parameter<double>("lidar_hz", 11.0);
   eval_summary_path_ = declare_parameter<std::string>("eval_summary_path", "");
   render_trace_path_ = declare_parameter<std::string>("render_trace_path", "");
+  sim2real_perturb_ = declare_parameter<bool>("sim2real_perturb", false);
+  actuator_delay_steps_ = declare_parameter<int>("actuator_delay_steps", 1);
+  torque_scale_ = declare_parameter<double>("torque_scale", 1.0);
+  friction_scale_ = declare_parameter<double>("friction_scale", 1.0);
   if (!render_trace_path_.empty()) {
     render_trace_ofs_.open(render_trace_path_, std::ios::binary | std::ios::trunc);
   }
@@ -79,6 +83,14 @@ MujocoSimNode::MujocoSimNode(const rclcpp::NodeOptions& options)
 
   policy_runner_.bind(model_, robot_cfg_, "dog/");
   policy_runner_.load_policies(walk_onnx_, jump_onnx_, stepup_onnx_, runup_onnx_, recovery_onnx_, runup_stepup_onnx_);
+  policy_runner_.set_sim2real_perturb(
+      Sim2RealPerturbConfig{sim2real_perturb_, actuator_delay_steps_, torque_scale_, friction_scale_}, model_);
+  if (sim2real_perturb_) {
+    RCLCPP_INFO(
+        get_logger(),
+        "Sim-to-real perturbations ENABLED: delay=%d ticks, torque_scale=%.2f, friction_scale=%.2f",
+        actuator_delay_steps_, torque_scale_, friction_scale_);
+  }
   bird_ctrl_.bind(model_, "bird/");
   reset_scene();
 

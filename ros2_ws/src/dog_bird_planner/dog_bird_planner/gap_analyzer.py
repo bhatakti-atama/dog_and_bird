@@ -25,6 +25,8 @@ class GapAssessment:
     runway_length_m: float = 0.0
     hurdle_height_m: float = 0.0
     use_runup: bool = False
+    measured_bank_deg: float = 0.0
+    is_chained_stone: bool = False
 
 
 class GridMapAccessor:
@@ -216,14 +218,42 @@ def assess_gap_from_grid_map(
         else 0.0
     )
 
+    # 2c. Detect bounded stepping stone (second pit drop within 0.75..1.65 m past u_far).
+    is_chained_stone = False
+    stone_length_m: float | None = None
+    if not is_step_up:
+        u_chk = u_far + 0.30
+        pit_streak = 0
+        while u_chk <= min(scan_max_u, u_far + 1.65) + 1e-6:
+            pit_cnt = 0
+            valid_cnt = 0
+            for v in (-0.15, 0.0, 0.15):
+                ok_s, zs_val, _ = acc.lookup(*_to_world(dog_xy, jump_yaw, u_chk, v))
+                if ok_s:
+                    valid_cnt += 1
+                    if zs_val < z_near - 0.85:
+                        pit_cnt += 1
+            if valid_cnt > 0 and pit_cnt >= 0.6 * valid_cnt:
+                pit_streak += 1
+                if pit_streak >= 2:
+                    stone_length_m = max(0.60, (u_chk - step) - u_far)
+                    is_chained_stone = True
+                    break
+            else:
+                pit_streak = 0
+            u_chk += step
+
     # 3. Evaluate candidate 0.70 m x 0.70 m foothold patches across lateral offsets v_cand.
     eff_landing_offset = 0.42 if is_step_up else (landing_offset_m + (0.45 if prelim_hurdle > 0.06 else 0.0))
+    if is_chained_stone and stone_length_m is not None:
+        eff_landing_offset = min(eff_landing_offset, max(0.32, 0.5 * stone_length_m))
     eff_standoff = 0.42 if is_step_up else takeoff_standoff_m
     u_land_center = u_far + eff_landing_offset
-    best_cand: tuple[float, float, float, float, float] | None = None  # (score, -|v|, v_cand, z_land, rough)
+    best_cand: tuple[float, float, float, float, float, float] | None = None  # (rank, score, v_cand, z_land, rough, bank_deg)
 
     for v_cand in (0.0, -0.20, 0.20, -0.40, 0.40):
         zs: list[float] = []
+        dvs: list[float] = []
         vs: list[float] = []
         total = 0
         du = -0.35
@@ -234,6 +264,7 @@ def assess_gap_from_grid_map(
                 ok, z, var = acc.lookup(*_to_world(dog_xy, jump_yaw, u_land_center + du, v_cand + dv))
                 if ok and z >= z_near - 0.75:
                     zs.append(z)
+                    dvs.append(dv)
                     vs.append(var)
                 dv += step
             du += step
@@ -243,12 +274,22 @@ def assess_gap_from_grid_map(
             continue
         z_land = statistics.median(zs)
         mean_var = sum(vs) / len(vs)
-        # Robust trimmed roughness (p10..p90) immune to cliff-wall smear outliers near far edge:
+
+        # Estimate transverse bank slope (dz / dv) so clean ±15 deg banked slabs are not misclassified as rubble.
+        mean_dv = sum(dvs) / len(dvs)
+        mean_z = sum(zs) / len(zs)
+        denom = sum((d - mean_dv) ** 2 for d in dvs)
+        slope_v = (sum((d - mean_dv) * (z - mean_z) for d, z in zip(dvs, zs)) / denom) if denom > 1e-6 else 0.0
+        bank_deg = math.degrees(math.atan(slope_v))
+        if abs(bank_deg) > 16.5:
+            continue
+
+        # Robust trimmed roughness (p10..p90) on bank-detrended elevations:
         # for uniform [-a, +a] rubble, p90 - p10 = 1.6 * a.
-        zs_sorted = sorted(zs)
-        n = len(zs_sorted)
-        q10 = zs_sorted[int(0.10 * (n - 1))]
-        q90 = zs_sorted[int(0.90 * (n - 1))]
+        detrended = sorted(z - slope_v * d for z, d in zip(zs, dvs))
+        n = len(detrended)
+        q10 = detrended[int(0.10 * (n - 1))]
+        q90 = detrended[int(0.90 * (n - 1))]
         sigma_meas = math.sqrt(mean_var)
         roughness = max(0.0, (q90 - q10) / 1.6 - 0.5 * sigma_meas)
 
@@ -257,7 +298,7 @@ def assess_gap_from_grid_map(
         score = cov * (0.65 * rough_term + 0.35 * var_term)
         # Small centerline preference (0.04 per m) so Dog only sidesteps when a lateral patch is genuinely flatter.
         rank_score = score - 0.04 * abs(v_cand)
-        cand = (rank_score, score, v_cand, z_land, roughness)
+        cand = (rank_score, score, v_cand, z_land, roughness, bank_deg)
         if best_cand is None or cand[0] > best_cand[0]:
             best_cand = cand
 
@@ -273,7 +314,7 @@ def assess_gap_from_grid_map(
             None,
         )
 
-    _, foothold_score, v_best, z_land, roughness = best_cand
+    _, foothold_score, v_best, z_land, roughness, bank_deg = best_cand
     measured_drop = z_near - z_land
 
     # 3b. Measure available unobstructed approach runway behind u_near (for run-up parkour dispatch).
@@ -387,4 +428,6 @@ def assess_gap_from_grid_map(
         runway_length_m=runway_length,
         hurdle_height_m=hurdle_height,
         use_runup=use_runup,
+        measured_bank_deg=bank_deg,
+        is_chained_stone=is_chained_stone,
     )

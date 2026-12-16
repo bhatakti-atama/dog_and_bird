@@ -17,6 +17,7 @@ TEST(Stage9HfieldSceneLoad, test_all_stage9_biome_scenes_load_and_step) {
       "stage9_desert_hfield.xml",
       "stage9_alpine_scree.xml",
       "stage9_urban_rubble.xml",
+      "stage10_m2_showcase_canyon.xml",
   };
 
   for (const auto & fname : scene_files) {

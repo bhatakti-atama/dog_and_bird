@@ -7,6 +7,7 @@ so CPU evaluation matches MuJoCo Warp training.
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 import math
 import os
@@ -39,6 +40,15 @@ class SafetyTelemetry:
     peak_vel_pct: float = 0.0
     peak_power_w: float = 0.0
     total_energy_j: float = 0.0
+
+
+@dataclass(frozen=True)
+class Sim2RealPerturbCfg:
+    """Sim-to-real hardware perturbation config (Plan 12; no payload randomization)."""
+
+    actuator_delay_steps: int = 0  # 50 Hz control ticks (1 = 20 ms, 2 = 40 ms)
+    torque_scale: float = 1.0  # motor torque gain multiplier [0.90, 1.10]
+    friction_scale: float = 1.0  # foot sliding friction multiplier [0.35, 1.15]
 
 
 def dc_motor_torque(
@@ -126,6 +136,7 @@ class CpuJumpRunner:
         map_origin_shift: tuple[float, float] = (0.0, 0.0),
         map_noise_fn: Callable[[np.ndarray, np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]] | None = None,
         payload_kg: float = 0.0,
+        perturb: Sim2RealPerturbCfg | None = None,
     ):
         self.scene_xml = Path(scene_xml)
         self.onnx_path = Path(onnx_path)
@@ -182,6 +193,8 @@ class CpuJumpRunner:
             }
             if g.type == mujoco.mjtGeom.mjGEOM_HFIELD:
                 geom_kwargs["hfieldname"] = g.hfieldname
+            if len(g.quat) == 4 and any(abs(float(q)) > 0.0 for q in g.quat):
+                geom_kwargs["quat"] = list(g.quat)
             t_body.add_geom(**geom_kwargs)
 
         self.model = spec.compile()
@@ -288,6 +301,11 @@ class CpuJumpRunner:
         self.target_world = np.array([3.6, 2.0, -0.15], dtype=np.float64)
         self.target_yaw = 0.0
         self.last_action = np.zeros(len(self.joint_names), dtype=np.float64)
+        self.last_executed_action = np.zeros(len(self.joint_names), dtype=np.float64)
+        self._orig_geom_friction = self.model.geom_friction.copy()
+        self.perturb = Sim2RealPerturbCfg()
+        self._action_delay_buf: deque[np.ndarray] = deque()
+        self.set_perturb(perturb if perturb is not None else Sim2RealPerturbCfg())
         self.step_count = 0
         self.had_failure_contact = False
         self.safety_telemetry = SafetyTelemetry()
@@ -297,6 +315,23 @@ class CpuJumpRunner:
         )
         self._map_origin_shift = (float(map_origin_shift[0]), float(map_origin_shift[1]))
         self._map_noise_fn = map_noise_fn
+
+    def set_perturb(self, perturb: Sim2RealPerturbCfg) -> None:
+        """Apply sim-to-real actuator delay, torque scale, and foot friction scale."""
+        if perturb.actuator_delay_steps < 0:
+            raise ValueError(f"actuator_delay_steps must be >= 0, got {perturb.actuator_delay_steps}")
+        if perturb.torque_scale <= 0.0:
+            raise ValueError(f"torque_scale must be > 0, got {perturb.torque_scale}")
+        if perturb.friction_scale <= 0.0:
+            raise ValueError(f"friction_scale must be > 0, got {perturb.friction_scale}")
+        self.perturb = perturb
+        for gid in self._foot_geom_ids:
+            if gid >= 0:
+                self.model.geom_friction[gid, 0] = self._orig_geom_friction[gid, 0] * float(perturb.friction_scale)
+        self._action_delay_buf = deque(
+            np.zeros(len(self.joint_names), dtype=np.float64) for _ in range(perturb.actuator_delay_steps)
+        )
+        self.last_executed_action = np.zeros(len(self.joint_names), dtype=np.float64)
 
     def set_frozen_map_npz(self, path: Path | str | None, origin_shift: tuple[float, float] = (0.0, 0.0)) -> None:
         self._frozen_map = FrozenMapGrid.from_npz(path) if path is not None else None
@@ -329,6 +364,10 @@ class CpuJumpRunner:
         self.target_world = np.asarray(target_world, dtype=np.float64).copy()
         self.target_yaw = float(target_yaw)
         self.last_action = np.zeros(len(self.joint_names), dtype=np.float64)
+        self.last_executed_action = np.zeros(len(self.joint_names), dtype=np.float64)
+        self._action_delay_buf = deque(
+            np.zeros(len(self.joint_names), dtype=np.float64) for _ in range(self.perturb.actuator_delay_steps)
+        )
         self.step_count = 0
         self.had_failure_contact = False
         self.safety_telemetry = SafetyTelemetry()
@@ -525,7 +564,13 @@ class CpuJumpRunner:
         if self.clip_actions is not None:
             act = np.clip(act, -self.clip_actions, self.clip_actions)
         self.last_action = act.copy()
-        q_target_jnt = self.default_joint_pos + self.action_scale * act
+        if self.perturb.actuator_delay_steps > 0:
+            self._action_delay_buf.append(act.copy())
+            act_exec = self._action_delay_buf.popleft()
+        else:
+            act_exec = act
+        self.last_executed_action = act_exec.copy()
+        q_target_jnt = self.default_joint_pos + self.action_scale * act_exec
         q_target_act = q_target_jnt[self._act_jnt_idx]
 
         for _ in range(self.decimation):
@@ -534,6 +579,8 @@ class CpuJumpRunner:
             tau = dc_motor_torque(
                 q, qd, q_target_act, self._kp, self._kd, self._effort_lim, self._vel_lim, self._sat_effort
             )
+            if self.perturb.torque_scale != 1.0:
+                tau = np.clip(tau * self.perturb.torque_scale, -self._effort_lim, self._effort_lim)
             self.data.ctrl[:] = tau
             mujoco.mj_step(self.model, self.data)
             self._check_contacts()

@@ -81,6 +81,10 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument("stepup_policy", default_value=default_stepup_onnx),
             DeclareLaunchArgument("runup_policy", default_value=default_runup_onnx),
             DeclareLaunchArgument("recovery_policy", default_value=default_recovery_onnx),
+            DeclareLaunchArgument("sim2real_perturb", default_value="false"),
+            DeclareLaunchArgument("actuator_delay_steps", default_value="1"),
+            DeclareLaunchArgument("torque_scale", default_value="1.0"),
+            DeclareLaunchArgument("friction_scale", default_value="1.0"),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(str(bringup_share / "launch" / "stage4_mission.launch.py")),
                 launch_arguments={
@@ -101,6 +105,10 @@ def generate_launch_description() -> LaunchDescription:
                     "stepup_policy": LaunchConfiguration("stepup_policy"),
                     "runup_policy": LaunchConfiguration("runup_policy"),
                     "recovery_policy": LaunchConfiguration("recovery_policy"),
+                    "sim2real_perturb": LaunchConfiguration("sim2real_perturb"),
+                    "actuator_delay_steps": LaunchConfiguration("actuator_delay_steps"),
+                    "torque_scale": LaunchConfiguration("torque_scale"),
+                    "friction_scale": LaunchConfiguration("friction_scale"),
                 }.items(),
             ),
         ]

@@ -68,6 +68,10 @@ class MujocoSimNode : public rclcpp::Node {
   std::string eval_summary_path_;
   std::string render_trace_path_;
   std::ofstream render_trace_ofs_;
+  bool sim2real_perturb_{false};
+  int actuator_delay_steps_{1};
+  double torque_scale_{1.0};
+  double friction_scale_{1.0};
 
   // MuJoCo state
   mjModel* model_{nullptr};

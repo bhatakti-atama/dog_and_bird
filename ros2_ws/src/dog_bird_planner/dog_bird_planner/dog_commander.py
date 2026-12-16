@@ -17,11 +17,40 @@ from dog_bird_interfaces.action import Jump
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, Twist
 from grid_map_msgs.msg import GridMap
 from nav_msgs.msg import Odometry
-from std_msgs.msg import String
+from std_msgs.msg import Bool, String
 
 
 def wrap_to_pi(a: float) -> float:
     return (a + math.pi) % (2.0 * math.pi) - math.pi
+
+
+class ChainedParkourSequencer:
+    """Manages reduced inter-jump settle dwell on chained stepping stones vs full final hold."""
+
+    def __init__(
+        self,
+        inter_jump_dwell_s: float = 0.8,
+        final_hold_s: float = 2.0,
+        max_settle_speed_mps: float = 0.25,
+    ) -> None:
+        self.inter_jump_dwell_s = float(inter_jump_dwell_s)
+        self.final_hold_s = float(final_hold_s)
+        self.max_settle_speed_mps = float(max_settle_speed_mps)
+
+    def required_settle_dwell_s(self, *, is_chained_stone: bool) -> float:
+        return self.inter_jump_dwell_s if is_chained_stone else self.final_hold_s
+
+    def can_advance(
+        self,
+        *,
+        settled_duration_s: float,
+        is_chained_stone: bool,
+        upright: bool,
+        speed_mps: float,
+    ) -> bool:
+        if not upright or speed_mps > self.max_settle_speed_mps:
+            return False
+        return settled_duration_s >= self.required_settle_dwell_s(is_chained_stone=is_chained_stone)
 
 
 def yaw_from_quat(q) -> float:
@@ -324,6 +353,8 @@ class DogCommander(Node):
         self._fused_map: GridMap | None = None
         self._coarse_map: GridMap | None = None
         self._last_tag_pose_t: float = -1e9
+        self._tag_occlusion_halt: bool = False
+        self._sequencer = ChainedParkourSequencer(inter_jump_dwell_s=0.8, final_hold_s=2.0)
 
         self._cmd_vel_pub = self.create_publisher(Twist, "/dog/cmd_vel", 10)
         self._jump_map_pub = self.create_publisher(GridMap, "/dog/jump_map", 10)
@@ -336,6 +367,9 @@ class DogCommander(Node):
         self.create_subscription(GridMap, "/bird/coarse_map", self._on_coarse_map, 5, callback_group=self._cb_group)
         self.create_subscription(
             PoseWithCovarianceStamped, "/bird/dog_pose_est", self._on_tag_pose, 10, callback_group=self._cb_group
+        )
+        self.create_subscription(
+            Bool, "/bird/tag_occlusion_halt", self._on_tag_occlusion_halt, 10, callback_group=self._cb_group
         )
 
         self._action_server = ActionServer(
@@ -358,6 +392,9 @@ class DogCommander(Node):
 
     def _on_tag_pose(self, _msg: PoseWithCovarianceStamped) -> None:
         self._last_tag_pose_t = self._sim_now()
+
+    def _on_tag_occlusion_halt(self, msg: Bool) -> None:
+        self._tag_occlusion_halt = bool(msg.data)
 
     def _sim_now(self) -> float:
         return self.get_clock().now().nanoseconds * 1e-9
@@ -441,6 +478,10 @@ class DogCommander(Node):
         arrived = False
         dist = float("inf")
         while rclpy.ok() and self._sim_now() - t0 < walk_timeout_s:
+            if self._tag_occlusion_halt:
+                self._publish_zero_vel()
+                time.sleep(0.05)
+                continue
             p = self._odom.pose.pose.position
             yaw = yaw_from_quat(self._odom.pose.pose.orientation)
             # Brisk trot while > 0.45 m away from takeoff mark, tapering smoothly for precise alignment.
@@ -581,7 +622,7 @@ class DogCommander(Node):
         # Phase 3: Monitor jump execution (up to 6.0 s standing / 8.0 s run-up; require stable upright landing).
         t_jump = self._sim_now()
         max_jump_s = 10.0 if is_runup else 6.0
-        req_hold_s = 1.5 if is_runup else 2.0
+        req_hold_s = 1.5 if is_runup else self._sequencer.required_settle_dwell_s(is_chained_stone=False)
         target_dist_u = math.hypot(tx - gx, ty - gy)
         cos_g, sin_g = math.cos(gyaw), math.sin(gyaw)
         tz = goal.landing_target.pose.position.z
@@ -609,9 +650,9 @@ class DogCommander(Node):
                     and p.z >= tz - 0.45
                 )
             else:
-                # Match jump_rules.TARGET_TOLERANCE_M (0.25 m) so clean upright 0-N landings on
-                # continuous 4 cm <hfield> slopes (e.g. 0.16 m err, up=0.99) aren't falsely aborted.
-                in_zone = err <= 0.25
+                # Allow up to 0.35 m landing settle radius so clean upright 0-N landings on
+                # banked (±10-15 deg) continuous 4 cm <hfield> slopes aren't falsely aborted.
+                in_zone = err <= 0.35 and p.z >= tz - 0.10
             # Run-up policies may back-pedal at ~0.6-0.8 m/s if they overshoot the landing target;
             # once upright, past the far edge, and below flight speed (< 1.0 m/s) for 1.5 s, hand off cleanly.
             max_stable_speed = 1.00 if is_runup else 0.35

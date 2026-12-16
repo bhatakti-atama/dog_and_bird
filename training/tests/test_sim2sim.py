@@ -212,3 +212,61 @@ def test_hardware_safety_telemetry_grf_and_power(tmp_path):
     assert tel_drop.peak_foot_grf_bw > 1.0, f"Expected >1.0 BW peak foot GRF on 0.25 m drop, got {tel_drop}"
     assert tel_drop.peak_power_w > 0.0, f"Expected positive peak mechanical power on drop, got {tel_drop}"
     assert tel_drop.peak_torque_pct > 0.0 and tel_drop.peak_torque_pct <= 100.1
+
+
+def test_sim2real_perturb_cfg_defaults_and_1tick_delay(tmp_path):
+    """Plan 12 Task 1: Sim2RealPerturbCfg has zero effect at defaults and exact 1-tick delay when enabled."""
+    from dogbird_training.sim2sim import Sim2RealPerturbCfg
+
+    # Export a tiny deterministic 596->12 ONNX policy so this test is hermetic (never skips).
+    torch.manual_seed(0)
+    net = torch.nn.Sequential(torch.nn.Linear(596, 12), torch.nn.Tanh())
+    net.eval()
+    onnx = tmp_path / "dummy_policy.onnx"
+    torch.onnx.export(
+        net,
+        torch.zeros(1, 596, dtype=torch.float32),
+        str(onnx),
+        input_names=["obs"],
+        output_names=["actions"],
+        opset_version=17,
+    )
+
+    scene_xml = export_gap_scene(0.30, 0.15, 0.0, seed=0, path=tmp_path / "perturb_test.xml")
+
+    # 1. Default Sim2RealPerturbCfg matches unperturbed runner bit-for-bit.
+    r_base = CpuJumpRunner(scene_xml, onnx)
+    r_def = CpuJumpRunner(scene_xml, onnx, perturb=Sim2RealPerturbCfg())
+    r_base.reset(base_xy_offset=(0.20, 0.0), hold_time=0.2)
+    r_def.reset(base_xy_offset=(0.20, 0.0), hold_time=0.2)
+    for _ in range(15):
+        a0 = r_base.step()
+        a1 = r_def.step()
+        assert np.allclose(a0, a1, atol=0.0)
+    assert np.allclose(r_base.data.qpos, r_def.data.qpos, atol=0.0)
+
+    # 2. Exact 1-tick delay: step 0 executes neutral (zeros) action; step 1 executes step 0's action.
+    r_delay = CpuJumpRunner(scene_xml, onnx, perturb=Sim2RealPerturbCfg(actuator_delay_steps=1))
+    r_delay.reset(base_xy_offset=(0.20, 0.0), hold_time=0.2)
+    act0 = r_delay.step()
+    assert not np.allclose(act0, 0.0, atol=1e-6)
+    assert np.allclose(r_delay.last_executed_action, np.zeros_like(act0), atol=1e-12)
+    act1 = r_delay.step()
+    assert np.allclose(r_delay.last_executed_action, act0, atol=1e-12)
+    _act2 = r_delay.step()
+    assert np.allclose(r_delay.last_executed_action, act1, atol=1e-12)
+
+    # 3. Torque scale & friction scale apply cleanly without exceeding Go2 effort limits.
+    r_pert = CpuJumpRunner(
+        scene_xml,
+        onnx,
+        perturb=Sim2RealPerturbCfg(actuator_delay_steps=1, torque_scale=0.90, friction_scale=0.40),
+    )
+    for gid in r_pert._foot_geom_ids:
+        assert r_pert.model.geom_friction[gid, 0] == pytest.approx(
+            r_base.model.geom_friction[gid, 0] * 0.40, rel=1e-6
+        )
+    r_pert.reset(base_xy_offset=(0.20, 0.0), hold_time=0.2)
+    for _ in range(15):
+        r_pert.step()
+    assert r_pert.safety_telemetry.peak_torque_pct <= 100.1
